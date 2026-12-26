@@ -1,6 +1,10 @@
 {
     "channels": [
-        {"name": "Telefe", "url": "https://telefe.com/live.m3u8", "status": "active"},
-        {"name": "TN", "url": "https://tn.com.ar/live.m3u8", "status": "active"}
+        {"id": "telefe", "name": "Telefe", "url": "https://telefe.com/live.m3u8", "type": "live", "category": "news"},
+        {"id": "tn", "name": "TN", "url": "https://tn.com.ar/live.m3u8", "type": "live", "category": "news"},
+        {"id": "tycsports", "name": "TyC Sports", "url": "https://tyc.com/live.m3u8", "type": "live", "category": "sports"}
+    ],
+    "vod": [
+        {"id": "premium_movie_1", "name": "Premium Movie", "url": "https://server.com/movie.m3u8", "category": "premium"}
     ]
 }
