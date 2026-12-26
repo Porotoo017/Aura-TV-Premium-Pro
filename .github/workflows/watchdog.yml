@@ -25,5 +25,10 @@ jobs:
           git config user.name "AuraWatchdog"
           git config user.email "bot@aura-tv.premium"
           git add app/src/main/assets/sources.json
-          git commit -m "chore: auto-update sources via watchdog" || echo "No changes to commit"
-          git push
+          # Check if there are changes to commit
+          if ! git diff-index --quiet HEAD --; then
+            git commit -m "chore: auto-update sources via watchdog"
+            git push origin main
+          else
+            echo "No changes to commit"
+          fi
