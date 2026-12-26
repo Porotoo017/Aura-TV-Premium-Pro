@@ -1,7 +1,7 @@
 import requests
 import json
 import logging
-import time
+import sys
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("AuraWatchdog")
@@ -16,25 +16,30 @@ def check_stream(url):
         return False
 
 def run_watchdog():
-    with open(SOURCES_FILE, 'r') as f:
-        data = json.load(f)
+    try:
+        with open(SOURCES_FILE, 'r') as f:
+            data = json.load(f)
+    except Exception as e:
+        logger.error(f"Error leyendo fuentes: {e}")
+        return
 
     updated = False
-    for category in data.values():
-        for channel in category:
-            if 'stream_url' in channel:
-                is_online = check_stream(channel['stream_url'])
-                if not is_online:
-                    logger.warning(f"Canal caído: {channel['name']}. Buscando espejo...")
-                    # Aquí la lógica de sustitución por mirrors si se detecta caída
-                    updated = True
+    # Procesar canales (asumiendo estructura dict con listas de canales)
+    for category_name, channels in data.items():
+        if isinstance(channels, list):
+            for channel in channels:
+                if 'stream_url' in channel:
+                    if not check_stream(channel['stream_url']):
+                        logger.warning(f"Canal caído detectado: {channel['name']}")
+                        # Aquí se implementaría la lógica de failover/mirror
+                        updated = True
 
     if updated:
         with open(SOURCES_FILE, 'w') as f:
             json.dump(data, f, indent=4)
-        logger.info("Watchdog: Lista actualizada con mirrors operativos.")
+        logger.info("Watchdog: Verificación completada.")
+    else:
+        logger.info("Watchdog: Todos los canales activos.")
 
 if __name__ == "__main__":
-    while True:
-        run_watchdog()
-        time.sleep(3600) # Verificación cada hora
+    run_watchdog()
