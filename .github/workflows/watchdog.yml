@@ -12,6 +12,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
@@ -20,6 +22,7 @@ jobs:
         run: |
           pip install requests
           python scripts/watchdog.py
+        continue-on-error: true
       - name: Commit changes
         run: |
           git config --global user.name 'github-actions'
@@ -31,4 +34,3 @@ jobs:
           else
             echo "No hay cambios para commitear."
           fi
-        continue-on-error: true
