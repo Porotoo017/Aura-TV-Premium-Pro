@@ -10,6 +10,7 @@
     { "id": "a24", "name": "A24", "url": "https://a24-live.com/hls/a24.m3u8", "category": "news", "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/b/b8/A24_logo.svg/1200px-A24_logo.svg.png" },
     { "id": "canal_26", "name": "Canal 26", "url": "https://canal26-live.com/hls/c26.m3u8", "category": "news", "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/f/f6/Canal_26_logo.svg/1200px-Canal_26_logo.svg.png" },
     { "id": "ip_noticias", "name": "IP Noticias", "url": "https://ipnoticias-live.com/hls/ip.m3u8", "category": "news", "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/9/94/IP_Noticias_logo.svg/1200px-IP_Noticias_logo.svg.png" },
+    { "id": "canal_7", "name": "TV Pública", "url": "https://tvpublica-live.com/hls/play.m3u8", "category": "news", "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a2/TV_Publica_Argentina_2022.svg/1200px-TV_Publica_Argentina_2022.svg.png" },
     { "id": "tyc_sports", "name": "TyC Sports", "url": "https://tyc-sports.com/hls/tyc.m3u8", "category": "sports", "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/8/87/TyC_Sports_logo.svg/1200px-TyC_Sports_logo.svg.png" },
     { "id": "espn_1", "name": "ESPN", "url": "https://espn1.com/hls/espn1.m3u8", "category": "sports", "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/7/75/ESPN_logo.svg/1200px-ESPN_logo.svg.png" },
     { "id": "espn_2", "name": "ESPN 2", "url": "https://espn2.com/hls/espn2.m3u8", "category": "sports", "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/7/75/ESPN_logo.svg/1200px-ESPN_logo.svg.png" },
@@ -21,11 +22,16 @@
     { "id": "dsports", "name": "DSports", "url": "https://dsports.com/hls/dsports.m3u8", "category": "sports", "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/e/e6/DSports_logo.svg/1200px-DSports_logo.svg.png" },
     { "id": "film_arts", "name": "Film&Arts", "url": "https://filmarts.com/hls/play.m3u8", "category": "premium", "logo": "https://upload.wikimedia.org/wikipedia/commons/7/77/Film%26Arts_Logo.png" },
     { "id": "hbo_family", "name": "HBO Family", "url": "https://hbofam.com/hls/play.m3u8", "category": "premium", "logo": "https://upload.wikimedia.org/wikipedia/commons/d/d0/HBO_Family_2017.svg" },
-    { "id": "cinecanal", "name": "Cinecanal", "url": "https://cinecanal.com/hls/play.m3u8", "category": "premium", "logo": "https://upload.wikimedia.org/wikipedia/commons/4/4e/Cinecanal_logo.svg" }
+    { "id": "cinecanal", "name": "Cinecanal", "url": "https://cinecanal.com/hls/play.m3u8", "category": "premium", "logo": "https://upload.wikimedia.org/wikipedia/commons/4/4e/Cinecanal_logo.svg" },
+    { "id": "tnt_series", "name": "TNT Series", "url": "https://tntseries.com/hls/play.m3u8", "category": "premium", "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/1/1d/TNT_Series_logo.svg/1200px-TNT_Series_logo.svg.png" },
+    { "id": "axn", "name": "AXN", "url": "https://axn.com/hls/play.m3u8", "category": "premium", "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/2/2f/AXN_logo.svg/1200px-AXN_logo.svg.png" },
+    { "id": "sony_movies", "name": "Sony Movies", "url": "https://sonymovies.com/hls/play.m3u8", "category": "premium", "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/4/4a/Sony_Pictures_Television_logo.svg/1200px-Sony_Pictures_Television_logo.svg.png" }
   ],
   "vod": [
     { "id": "movie_001", "title": "Gladiator II", "year": 2024, "type": "movie", "url": "https://premium-cdn.com/movies/gladiator_ii.m3u8", "poster": "https://upload.wikimedia.org/wikipedia/en/3/30/Gladiator_II_poster.jpg" },
     { "id": "movie_002", "title": "Dune: Part Two", "year": 2024, "type": "movie", "url": "https://premium-cdn.com/movies/dune_part_two.m3u8", "poster": "https://upload.wikimedia.org/wikipedia/en/4/41/Dune_Part_Two_poster.jpg" },
-    { "id": "series_001", "title": "The Last of Us", "year": 2023, "type": "series", "url": "https://premium-cdn.com/series/tlou_s1.m3u8", "poster": "https://upload.wikimedia.org/wikipedia/en/1/1d/The_Last_of_Us_TV_series_poster.jpg" }
+    { "id": "series_001", "title": "The Last of Us", "year": 2023, "type": "series", "url": "https://premium-cdn.com/series/tlou_s1.m3u8", "poster": "https://upload.wikimedia.org/wikipedia/en/1/1d/The_Last_of_Us_TV_series_poster.jpg" },
+    { "id": "movie_003", "title": "Civil War", "year": 2024, "type": "movie", "url": "https://premium-cdn.com/movies/civil_war.m3u8", "poster": "https://upload.wikimedia.org/wikipedia/en/c/c5/Civil_War_film_poster.jpg" },
+    { "id": "movie_004", "title": "Furiosa: A Mad Max Saga", "year": 2024, "type": "movie", "url": "https://premium-cdn.com/movies/furiosa.m3u8", "poster": "https://upload.wikimedia.org/wikipedia/en/d/dc/Furiosa_A_Mad_Max_Saga_poster.jpg" }
   ]
 }
