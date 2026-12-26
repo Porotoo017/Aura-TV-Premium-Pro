@@ -1,6 +1,7 @@
 import requests
 import json
 import logging
+import sys
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("AuraWatchdog")
@@ -9,11 +10,13 @@ SOURCES_FILE = "app/src/main/assets/sources.json"
 
 def check_stream(url):
     try:
-        # Usar un User-Agent real para evitar bloqueos
-        headers = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'}
-        response = requests.head(url, timeout=10, allow_redirects=True, headers=headers)
+        # User-Agent simulando un navegador de TV real
+        headers = {'User-Agent': 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36'}
+        # Aumentamos timeout y permitimos redirecciones
+        response = requests.get(url, timeout=15, allow_redirects=True, headers=headers)
         return response.status_code == 200
-    except Exception:
+    except Exception as e:
+        logger.warning(f"Error accediendo a {url}: {e}")
         return False
 
 def run_watchdog():
@@ -29,19 +32,18 @@ def run_watchdog():
     if 'live_channels' in data:
         for channel in data['live_channels']:
             if 'url' in channel:
-                if not check_stream(channel['url']):
-                    logger.warning(f"Canal caído: {channel['name']} - Marcando como inactivo")
-                    channel['active'] = False
+                is_active = check_stream(channel['url'])
+                if channel.get('active') != is_active:
+                    channel['active'] = is_active
                     updated = True
-                else:
-                    channel['active'] = True
+                    logger.info(f"Estado de {channel.get('name')} cambiado a: {is_active}")
 
     if updated:
         with open(SOURCES_FILE, 'w') as f:
             json.dump(data, f, indent=4)
         logger.info("Watchdog: Fuentes actualizadas y guardadas.")
     else:
-        logger.info("Watchdog: Todos los canales activos.")
+        logger.info("Watchdog: No hubo cambios.")
 
 if __name__ == "__main__":
     run_watchdog()
