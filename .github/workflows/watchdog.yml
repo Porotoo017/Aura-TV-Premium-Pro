@@ -12,8 +12,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          token: ${{ secrets.GITHUB_TOKEN }}
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
@@ -22,12 +20,12 @@ jobs:
         run: |
           pip install requests
           python scripts/watchdog.py
-        continue-on-error: true
+        # El script ahora controla sus propias salidas con sys.exit(0)
       - name: Commit changes
         run: |
           git config --global user.name 'github-actions'
           git config --global user.email 'github-actions@github.com'
-          git add .
+          git add app/src/main/assets/sources.json
           if ! git diff-index --quiet HEAD --; then
             git commit -m "chore: auto-update stream status"
             git push origin main
