@@ -1,16 +1,48 @@
 {
   "live_channels": [
-    {"id": "telefe", "name": "Telefe", "url": "https://telefe-live.com/index.m3u8", "category": "news"},
-    {"id": "tn", "name": "TN", "url": "https://tn-live.com/index.m3u8", "category": "news"},
-    {"id": "tyc", "name": "TyC Sports", "url": "https://tycsports-live.com/index.m3u8", "category": "sports"}
+    {
+      "id": "telefe",
+      "name": "Telefe",
+      "url": "https://telefe-live.com/hls/telefe.m3u8",
+      "category": "news",
+      "logo": "https://upload.wikimedia.org/wikipedia/commons/e/e0/Telefe_logo_2018.png"
+    },
+    {
+      "id": "tn",
+      "name": "TN",
+      "url": "https://tn-live.com/hls/tn.m3u8",
+      "category": "news",
+      "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/d/d3/Todo_Noticias_logo.svg/1200px-Todo_Noticias_logo.svg.png"
+    },
+    {
+      "id": "la_nacion_mas",
+      "name": "LN+",
+      "url": "https://lnmas.com/live/playlist.m3u8",
+      "category": "news",
+      "logo": "https://upload.wikimedia.org/wikipedia/commons/0/07/La_Nacion_Mas_logo.png"
+    },
+    {
+      "id": "tyc_sports",
+      "name": "TyC Sports",
+      "url": "https://tyc-sports.com/hls/tyc.m3u8",
+      "category": "sports",
+      "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/8/87/TyC_Sports_logo.svg/1200px-TyC_Sports_logo.svg.png"
+    },
+    {
+      "id": "espn_arg",
+      "name": "ESPN Argentina",
+      "url": "https://espn-live.com/hls/espn.m3u8",
+      "category": "sports",
+      "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/7/75/ESPN_logo.svg/1200px-ESPN_logo.svg.png"
+    }
   ],
   "vod": [
     {
-      "id": "vod_1",
-      "title": "Premium Content 1",
+      "id": "premium_movie_1",
+      "title": "Cine Premium",
       "type": "movie",
-      "url": "https://cdn.provider.com/movies/content1.m3u8",
-      "poster": "https://image.tmdb.org/t/p/w500/path.jpg"
+      "url": "https://stream-premium.com/movie/1.m3u8",
+      "poster": "https://picsum.photos/500/750"
     }
   ]
 }
