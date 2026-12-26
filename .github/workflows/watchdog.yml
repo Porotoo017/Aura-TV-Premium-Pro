@@ -1,0 +1,26 @@
+name: Aura TV Watchdog
+on:
+  schedule:
+    - cron: '0 * * * *'
+  workflow_dispatch:
+
+jobs:
+  monitor:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Run Watchdog
+        run: |
+          pip install requests
+          python scripts/watchdog.py
+      - name: Commit changes
+        run: |
+          git config user.name "AuraWatchdog"
+          git config user.email "bot@aura-tv.premium"
+          git add app/src/main/assets/sources.json
+          git commit -m "chore: auto-update sources via watchdog" || echo "No changes to commit"
+          git push
