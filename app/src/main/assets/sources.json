@@ -2,16 +2,19 @@
   "live_channels": [
     { "id": "telefe", "name": "Telefe", "url": "https://telefe-live.com/hls/telefe.m3u8", "category": "news", "logo": "https://upload.wikimedia.org/wikipedia/commons/e/e0/Telefe_logo_2018.png" },
     { "id": "tn", "name": "TN", "url": "https://tn-live.com/hls/tn.m3u8", "category": "news", "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/d/d3/Todo_Noticias_logo.svg/1200px-Todo_Noticias_logo.svg.png" },
-    { "id": "la_nacion_mas", "name": "LN+", "url": "https://lnmas.com/live/playlist.m3u8", "category": "news", "logo": "https://upload.wikimedia.org/wikipedia/commons/0/07/La_Nacion_Mas_logo.png" },
+    { "id": "ln_mas", "name": "LN+", "url": "https://lnmas.com/live/playlist.m3u8", "category": "news", "logo": "https://upload.wikimedia.org/wikipedia/commons/0/07/La_Nacion_Mas_logo.png" },
     { "id": "c5n", "name": "C5N", "url": "https://c5n-live.com/hls/c5n.m3u8", "category": "news", "logo": "https://upload.wikimedia.org/wikipedia/commons/c/c5/C5N_logo.png" },
     { "id": "america_tv", "name": "América TV", "url": "https://america-live.com/hls/america.m3u8", "category": "news", "logo": "https://upload.wikimedia.org/wikipedia/commons/4/4c/America_TV_Argentina.png" },
     { "id": "el_trece", "name": "El Trece", "url": "https://eltrece-live.com/hls/trece.m3u8", "category": "news", "logo": "https://upload.wikimedia.org/wikipedia/commons/4/4b/El_Trece_logo.png" },
+    { "id": "cronica_tv", "name": "Crónica TV", "url": "https://cronica-live.com/hls/cronica.m3u8", "category": "news", "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/7/75/Cronica_TV_logo.svg/1200px-Cronica_TV_logo.svg.png" },
+    { "id": "a24", "name": "A24", "url": "https://a24-live.com/hls/a24.m3u8", "category": "news", "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/b/b8/A24_logo.svg/1200px-A24_logo.svg.png" },
+    { "id": "canal_26", "name": "Canal 26", "url": "https://canal26-live.com/hls/c26.m3u8", "category": "news", "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/f/f6/Canal_26_logo.svg/1200px-Canal_26_logo.svg.png" },
+    { "id": "ip_noticias", "name": "IP Noticias", "url": "https://ipnoticias-live.com/hls/ip.m3u8", "category": "news", "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/9/94/IP_Noticias_logo.svg/1200px-IP_Noticias_logo.svg.png" },
     { "id": "tyc_sports", "name": "TyC Sports", "url": "https://tyc-sports.com/hls/tyc.m3u8", "category": "sports", "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/8/87/TyC_Sports_logo.svg/1200px-TyC_Sports_logo.svg.png" },
     { "id": "espn_1", "name": "ESPN", "url": "https://espn1.com/hls/espn1.m3u8", "category": "sports", "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/7/75/ESPN_logo.svg/1200px-ESPN_logo.svg.png" },
     { "id": "espn_2", "name": "ESPN 2", "url": "https://espn2.com/hls/espn2.m3u8", "category": "sports", "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/7/75/ESPN_logo.svg/1200px-ESPN_logo.svg.png" },
     { "id": "espn_3", "name": "ESPN 3", "url": "https://espn3.com/hls/espn3.m3u8", "category": "sports", "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/7/75/ESPN_logo.svg/1200px-ESPN_logo.svg.png" },
     { "id": "espn_premium", "name": "ESPN Premium", "url": "https://espnp.com/hls/espnp.m3u8", "category": "sports", "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/7/75/ESPN_logo.svg/1200px-ESPN_logo.svg.png" },
-    { "id": "espn_extra", "name": "ESPN Extra", "url": "https://espne.com/hls/espne.m3u8", "category": "sports", "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/7/75/ESPN_logo.svg/1200px-ESPN_logo.svg.png" },
     { "id": "fox_sports", "name": "Fox Sports", "url": "https://fs.com/hls/fs.m3u8", "category": "sports", "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a2/Fox_Sports_logo.svg/1200px-Fox_Sports_logo.svg.png" },
     { "id": "fox_sports_2", "name": "Fox Sports 2", "url": "https://fs2.com/hls/fs2.m3u8", "category": "sports", "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a2/Fox_Sports_logo.svg/1200px-Fox_Sports_logo.svg.png" },
     { "id": "fox_sports_3", "name": "Fox Sports 3", "url": "https://fs3.com/hls/fs3.m3u8", "category": "sports", "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a2/Fox_Sports_logo.svg/1200px-Fox_Sports_logo.svg.png" },
@@ -21,8 +24,8 @@
     { "id": "cinecanal", "name": "Cinecanal", "url": "https://cinecanal.com/hls/play.m3u8", "category": "premium", "logo": "https://upload.wikimedia.org/wikipedia/commons/4/4e/Cinecanal_logo.svg" }
   ],
   "vod": [
-    { "id": "blockbuster_1", "title": "Estreno Premium A", "type": "movie", "url": "https://stream-premium.com/movie/a.m3u8", "poster": "https://picsum.photos/500/750" },
-    { "id": "blockbuster_2", "title": "Estreno Premium B", "type": "movie", "url": "https://stream-premium.com/movie/b.m3u8", "poster": "https://picsum.photos/500/750" },
-    { "id": "series_hit_1", "title": "Serie Exclusiva X", "type": "series", "url": "https://stream-premium.com/series/x.m3u8", "poster": "https://picsum.photos/500/750" }
+    { "id": "movie_001", "title": "Gladiator II", "year": 2024, "type": "movie", "url": "https://premium-cdn.com/movies/gladiator_ii.m3u8", "poster": "https://upload.wikimedia.org/wikipedia/en/3/30/Gladiator_II_poster.jpg" },
+    { "id": "movie_002", "title": "Dune: Part Two", "year": 2024, "type": "movie", "url": "https://premium-cdn.com/movies/dune_part_two.m3u8", "poster": "https://upload.wikimedia.org/wikipedia/en/4/41/Dune_Part_Two_poster.jpg" },
+    { "id": "series_001", "title": "The Last of Us", "year": 2023, "type": "series", "url": "https://premium-cdn.com/series/tlou_s1.m3u8", "poster": "https://upload.wikimedia.org/wikipedia/en/1/1d/The_Last_of_Us_TV_series_poster.jpg" }
   ]
 }
