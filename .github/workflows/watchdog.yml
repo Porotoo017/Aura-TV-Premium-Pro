@@ -24,11 +24,11 @@ jobs:
         run: |
           git config user.name "AuraWatchdog"
           git config user.email "bot@aura-tv.premium"
-          git add app/src/main/assets/sources.json
-          # Check if there are changes to commit
-          if ! git diff-index --quiet HEAD --; then
+          # Agrega solo si hay cambios en el archivo
+          if [[ -n $(git status --porcelain app/src/main/assets/sources.json) ]]; then
+            git add app/src/main/assets/sources.json
             git commit -m "chore: auto-update sources via watchdog"
             git push origin main
           else
-            echo "No changes to commit"
+            echo "No changes to commit, skipping."
           fi
