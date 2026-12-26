@@ -1,0 +1,6 @@
+{
+    "channels": [
+        {"name": "Telefe", "url": "https://telefe.com/live.m3u8", "status": "active"},
+        {"name": "TN", "url": "https://tn.com.ar/live.m3u8", "status": "active"}
+    ]
+}
