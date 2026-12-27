@@ -1,2 +1,7 @@
-# Aura-TV-Premium-Pro
-Aura TV Premium - Android TV App with Media3, automated stream health monitoring, and dynamic channel management.
+# Vision-TV-Engine
+Motor de streaming nativo para Android TV/Chromecast.
+
+## Stack
+- Backend: Go (Media Middleware)
+- Player: Media3 (ExoPlayer)
+- UI: Jetpack Compose for TV

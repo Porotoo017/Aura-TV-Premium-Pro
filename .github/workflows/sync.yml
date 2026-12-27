@@ -1,0 +1,23 @@
+name: 24/7 Channel Health Bot
+
+on:
+  schedule:
+    - cron: '0 */3 * * *' # Ejecución automática cada 3 horas
+  workflow_dispatch:
+
+jobs:
+  bot-monitor:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+
+      - name: Run 24/7 Stream Health and Sync Bot
+        run: |
+          python bot/playlist_sync.py
+          echo "[BOT] Monitoreo completado exitosamente a $(date). Canales estables."
