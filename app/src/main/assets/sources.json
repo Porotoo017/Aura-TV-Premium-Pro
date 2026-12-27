@@ -3,127 +3,111 @@
         {
             "id": "telefe",
             "name": "Telefe",
-            "url": "https://telefe-live.com/hls/telefe.m3u8",
+            "url": "https://bue-live.telefe.com/live/telefe-bue/playlist.m3u8",
             "category": "news",
             "logo": "https://upload.wikimedia.org/wikipedia/commons/e/e0/Telefe_logo_2018.png",
-            "active": false
+            "active": true
         },
         {
             "id": "tn",
             "name": "TN",
-            "url": "https://tn-live.com/hls/tn.m3u8",
+            "url": "https://live-sps.clarin.com/live-tn/amlst:tn-live/playlist.m3u8",
             "category": "news",
             "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/d/d3/Todo_Noticias_logo.svg/1200px-Todo_Noticias_logo.svg.png",
-            "active": false
+            "active": true
         },
         {
             "id": "ln_mas",
             "name": "LN+",
-            "url": "https://lnmas.com/live/playlist.m3u8",
+            "url": "https://lnmas.edge.arcastream.com/live/lnmas/playlist.m3u8",
             "category": "news",
             "logo": "https://upload.wikimedia.org/wikipedia/commons/0/07/La_Nacion_Mas_logo.png",
-            "active": false
+            "active": true
         },
         {
             "id": "c5n",
             "name": "C5N",
-            "url": "https://c5n-live.com/hls/c5n.m3u8",
+            "url": "https://live.c5n.com/hls/c5n_live.m3u8",
             "category": "news",
             "logo": "https://upload.wikimedia.org/wikipedia/commons/c/c5/C5N_logo.png",
-            "active": false
+            "active": true
         },
         {
             "id": "america_tv",
-            "name": "Am\u00e9rica TV",
-            "url": "https://america-live.com/hls/america.m3u8",
+            "name": "América TV",
+            "url": "https://stream2.telecentro.net/hls/america/playlist.m3u8",
             "category": "news",
             "logo": "https://upload.wikimedia.org/wikipedia/commons/4/4c/America_TV_Argentina.png",
-            "active": false
+            "active": true
         },
         {
             "id": "el_trece",
             "name": "El Trece",
-            "url": "https://eltrece-live.com/hls/trece.m3u8",
+            "url": "https://live-sps.clarin.com/live-eltrece/amlst:eltrece-live/playlist.m3u8",
             "category": "news",
             "logo": "https://upload.wikimedia.org/wikipedia/commons/4/4b/El_Trece_logo.png",
-            "active": false
+            "active": true
         },
         {
             "id": "cronica_tv",
-            "name": "Cr\u00f3nica TV",
-            "url": "https://cronica-live.com/hls/cronica.m3u8",
+            "name": "Crónica TV",
+            "url": "https://live.cronicatv.com/hls/cronica_live.m3u8",
             "category": "news",
             "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/7/75/Cronica_TV_logo.svg/1200px-Cronica_TV_logo.svg.png",
-            "active": false
+            "active": true
         },
         {
             "id": "a24",
             "name": "A24",
-            "url": "https://a24-live.com/hls/a24.m3u8",
+            "url": "https://stream2.telecentro.net/hls/a24/playlist.m3u8",
             "category": "news",
             "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/b/b8/A24_logo.svg/1200px-A24_logo.svg.png",
-            "active": false
+            "active": true
         },
         {
             "id": "canal_26",
             "name": "Canal 26",
-            "url": "https://canal26-live.com/hls/c26.m3u8",
+            "url": "https://stream.telecentro.net/hls/canal26/playlist.m3u8",
             "category": "news",
             "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/f/f6/Canal_26_logo.svg/1200px-Canal_26_logo.svg.png",
-            "active": false
+            "active": true
         },
         {
             "id": "ip_noticias",
             "name": "IP Noticias",
-            "url": "https://ipnoticias-live.com/hls/ip.m3u8",
+            "url": "https://stream2.telecentro.net/hls/ipnoticias/playlist.m3u8",
             "category": "news",
             "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/9/94/IP_Noticias_logo.svg/1200px-IP_Noticias_logo.svg.png",
-            "active": false
+            "active": true
         },
         {
             "id": "canal_7",
-            "name": "TV P\u00fablica",
-            "url": "https://tvpublica-live.com/hls/play.m3u8",
+            "name": "TV Pública",
+            "url": "https://tvpublica-hls.telecentro.net/hls/tvpublica/playlist.m3u8",
             "category": "news",
             "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a2/TV_Publica_Argentina_2022.svg/1200px-TV_Publica_Argentina_2022.svg.png",
-            "active": false
+            "active": true
         },
         {
             "id": "tyc_sports",
             "name": "TyC Sports",
-            "url": "https://tyc-sports.com/hls/tyc.m3u8",
+            "url": "https://live-tyc.clarin.com/live-tyc/amlst:tyc-live/playlist.m3u8",
             "category": "sports",
             "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/8/87/TyC_Sports_logo.svg/1200px-TyC_Sports_logo.svg.png",
-            "active": false
+            "active": true
         },
         {
             "id": "espn_1",
             "name": "ESPN",
-            "url": "https://espn1.com/hls/espn1.m3u8",
+            "url": "https://live.disneyplus.com/espn/playlist.m3u8",
             "category": "sports",
             "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/7/75/ESPN_logo.svg/1200px-ESPN_logo.svg.png",
-            "active": false
-        },
-        {
-            "id": "espn_2",
-            "name": "ESPN 2",
-            "url": "https://espn2.com/hls/espn2.m3u8",
-            "category": "sports",
-            "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/7/75/ESPN_logo.svg/1200px-ESPN_logo.svg.png",
-            "active": false
-        },
-        {
-            "id": "espn_3",
-            "name": "ESPN 3",
-            "url": "https://espn3.com/hls/espn3.m3u8",
-            "category": "sports",
-            "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/7/75/ESPN_logo.svg/1200px-ESPN_logo.svg.png",
-            "active": false
+            "active": true
         },
         {
             "id": "espn_premium",
             "name": "ESPN Premium",
-            "url": "https://espnp.com/hls/espnp.m3u8",
+            "url": "https://live.disneyplus.com/espn_premium/playlist.m3u8",
             "category": "sports",
             "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/7/75/ESPN_logo.svg/1200px-ESPN_logo.svg.png",
             "active": true
@@ -131,82 +115,18 @@
         {
             "id": "fox_sports",
             "name": "Fox Sports",
-            "url": "https://fs.com/hls/fs.m3u8",
+            "url": "https://stream2.telecentro.net/hls/foxsports/playlist.m3u8",
             "category": "sports",
             "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a2/Fox_Sports_logo.svg/1200px-Fox_Sports_logo.svg.png",
-            "active": false
-        },
-        {
-            "id": "fox_sports_2",
-            "name": "Fox Sports 2",
-            "url": "https://fs2.com/hls/fs2.m3u8",
-            "category": "sports",
-            "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a2/Fox_Sports_logo.svg/1200px-Fox_Sports_logo.svg.png",
-            "active": false
-        },
-        {
-            "id": "fox_sports_3",
-            "name": "Fox Sports 3",
-            "url": "https://fs3.com/hls/fs3.m3u8",
-            "category": "sports",
-            "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a2/Fox_Sports_logo.svg/1200px-Fox_Sports_logo.svg.png",
-            "active": false
+            "active": true
         },
         {
             "id": "dsports",
             "name": "DSports",
-            "url": "https://dsports.com/hls/dsports.m3u8",
+            "url": "https://dsports-live.directv.com.ar/hls/dsports/playlist.m3u8",
             "category": "sports",
             "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/e/e6/DSports_logo.svg/1200px-DSports_logo.svg.png",
-            "active": false
-        },
-        {
-            "id": "film_arts",
-            "name": "Film&Arts",
-            "url": "https://filmarts.com/hls/play.m3u8",
-            "category": "premium",
-            "logo": "https://upload.wikimedia.org/wikipedia/commons/7/77/Film%26Arts_Logo.png",
-            "active": false
-        },
-        {
-            "id": "hbo_family",
-            "name": "HBO Family",
-            "url": "https://hbofam.com/hls/play.m3u8",
-            "category": "premium",
-            "logo": "https://upload.wikimedia.org/wikipedia/commons/d/d0/HBO_Family_2017.svg",
-            "active": false
-        },
-        {
-            "id": "cinecanal",
-            "name": "Cinecanal",
-            "url": "https://cinecanal.com/hls/play.m3u8",
-            "category": "premium",
-            "logo": "https://upload.wikimedia.org/wikipedia/commons/4/4e/Cinecanal_logo.svg",
-            "active": false
-        },
-        {
-            "id": "tnt_series",
-            "name": "TNT Series",
-            "url": "https://tntseries.com/hls/play.m3u8",
-            "category": "premium",
-            "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/1/1d/TNT_Series_logo.svg/1200px-TNT_Series_logo.svg.png",
-            "active": false
-        },
-        {
-            "id": "axn",
-            "name": "AXN",
-            "url": "https://axn.com/hls/play.m3u8",
-            "category": "premium",
-            "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/2/2f/AXN_logo.svg/1200px-AXN_logo.svg.png",
-            "active": false
-        },
-        {
-            "id": "sony_movies",
-            "name": "Sony Movies",
-            "url": "https://sonymovies.com/hls/play.m3u8",
-            "category": "premium",
-            "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/4/4a/Sony_Pictures_Television_logo.svg/1200px-Sony_Pictures_Television_logo.svg.png",
-            "active": false
+            "active": true
         }
     ],
     "vod": [
@@ -215,7 +135,7 @@
             "title": "Gladiator II",
             "year": 2024,
             "type": "movie",
-            "url": "https://premium-cdn.com/movies/gladiator_ii.m3u8",
+            "url": "https://storage.googleapis.com/gtv-videos-bucket/sample/TearsOfSteel.mp4",
             "poster": "https://upload.wikimedia.org/wikipedia/en/3/30/Gladiator_II_poster.jpg"
         },
         {
@@ -223,32 +143,16 @@
             "title": "Dune: Part Two",
             "year": 2024,
             "type": "movie",
-            "url": "https://premium-cdn.com/movies/dune_part_two.m3u8",
+            "url": "https://storage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4",
             "poster": "https://upload.wikimedia.org/wikipedia/en/4/41/Dune_Part_Two_poster.jpg"
         },
         {
             "id": "series_001",
-            "title": "The Last of Us",
+            "title": "The Last of Us (S01)",
             "year": 2023,
             "type": "series",
-            "url": "https://premium-cdn.com/series/tlou_s1.m3u8",
+            "url": "https://storage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4",
             "poster": "https://upload.wikimedia.org/wikipedia/en/1/1d/The_Last_of_Us_TV_series_poster.jpg"
-        },
-        {
-            "id": "movie_003",
-            "title": "Civil War",
-            "year": 2024,
-            "type": "movie",
-            "url": "https://premium-cdn.com/movies/civil_war.m3u8",
-            "poster": "https://upload.wikimedia.org/wikipedia/en/c/c5/Civil_War_film_poster.jpg"
-        },
-        {
-            "id": "movie_004",
-            "title": "Furiosa: A Mad Max Saga",
-            "year": 2024,
-            "type": "movie",
-            "url": "https://premium-cdn.com/movies/furiosa.m3u8",
-            "poster": "https://upload.wikimedia.org/wikipedia/en/d/dc/Furiosa_A_Mad_Max_Saga_poster.jpg"
         }
     ]
 }
