@@ -1,7 +1,6 @@
 package com.vision.tv.data.remote
 
 import retrofit2.http.GET
-import retrofit2.http.Path
 import retrofit2.http.Query
 
 data class TmdbMediaDto(
@@ -27,11 +26,14 @@ interface TmdbApiService {
     @GET("trending/all/day")
     suspend fun getTrending(): TmdbResponse
 
-    @GET("movie/popular")
-    suspend fun getPopularMovies(@Query("page") page: Int = 1): TmdbResponse
+    @GET("movie/now_playing")
+    suspend fun getNowPlaying(@Query("page") page: Int = 1, @Query("region") region: String = "AR"): TmdbResponse
 
-    @GET("tv/popular")
-    suspend fun getPopularShows(@Query("page") page: Int = 1): TmdbResponse
+    @GET("tv/on_the_air")
+    suspend fun getOnTheAir(@Query("page") page: Int = 1): TmdbResponse
+
+    @GET("movie/top_rated")
+    suspend fun getTopRatedMovies(@Query("page") page: Int = 1): TmdbResponse
 
     @GET("search/multi")
     suspend fun searchMulti(@Query("query") query: String): TmdbResponse
