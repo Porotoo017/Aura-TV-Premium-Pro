@@ -1,53 +1,40 @@
 package com.vision.tv.ui
 
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.ChildCare
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Newspaper
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
@@ -58,19 +45,18 @@ import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -79,102 +65,34 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
-import com.vision.tv.R
 import com.vision.tv.data.model.Channel
+import com.vision.tv.data.model.TmdbCatalogEntity
 import com.vision.tv.ui.home.HomeViewModel
 import com.vision.tv.ui.theme.VisionColors
-import kotlinx.coroutines.delay
 
-private enum class MagisSection(val label: String, val icon: ImageVector) {
+enum class AuraSection(val label: String, val icon: ImageVector) {
     HOME("Inicio", Icons.Rounded.Home),
-    ARGENTINA("TV Argentina", Icons.Rounded.Tv),
-    SPORTS("Deportes", Icons.Rounded.SportsSoccer),
-    NEWS("Noticias", Icons.Rounded.Newspaper),
+    LIVE("En Vivo AR", Icons.Rounded.LiveTv),
     MOVIES("Películas", Icons.Rounded.Movie),
-    SERIES("Series", Icons.Rounded.LiveTv),
-    DOCS("Documentales", Icons.Rounded.Public),
-    KIDS("Dibujos", Icons.Rounded.ChildCare),
-    ANIME("Animé", Icons.Rounded.AutoAwesome),
+    SERIES("Series", Icons.Rounded.Tv),
+    NEWS("Noticias", Icons.Rounded.Newspaper),
+    SPORTS("Deportes", Icons.Rounded.SportsSoccer),
     FAVORITES("Favoritos", Icons.Rounded.Favorite)
 }
 
-private val MOBILE_BOTTOM_SECTIONS = listOf(
-    MagisSection.HOME,
-    MagisSection.SPORTS,
-    MagisSection.MOVIES,
-    MagisSection.SERIES,
-    MagisSection.FAVORITES
-)
-
-private data class HeroSlide(
-    val eyebrow: String,
-    val title: String,
-    val subtitle: String,
-    val tags: List<String>,
-    val imageRes: Int,
-    val targetSection: MagisSection,
-    val isLive: Boolean
-)
-
-private val HERO_SLIDES = listOf(
-    HeroSlide(
-        eyebrow = "ESTRENOS & CLÁSICOS EN ESPAÑOL",
-        title = "Cine Sin Límites en Alta Definición",
-        subtitle = "Películas completas en audio latino, acción, suspenso y canales de cine 24/7 listos al instante.",
-        tags = listOf("FHD 1080p", "AUDIO LATINO", "ON DEMAND"),
-        imageRes = R.drawable.hero_cinema,
-        targetSection = MagisSection.MOVIES,
-        isLive = false
-    ),
-    HeroSlide(
-        eyebrow = "TRANSMISIÓN EN DIRECTO",
-        title = "Fútbol y Deportes de Primer Nivel",
-        subtitle = "Señales deportivas con cambio rápido, baja latencia y cobertura de torneos internacionales.",
-        tags = listOf("EN VIVO", "BAJA LATENCIA", "HD"),
-        imageRes = R.drawable.hero_sports,
-        targetSection = MagisSection.SPORTS,
-        isLive = true
-    ),
-    HeroSlide(
-        eyebrow = "SERIES & CIENCIA FICCIÓN",
-        title = "Maratones de Series y Acción",
-        subtitle = "Drama, thriller y ciencia ficción en español con portadas cinematográficas y calidad bloqueada en HD.",
-        tags = listOf("SERIES HD", "ESPAÑOL", "ESTRENOS"),
-        imageRes = R.drawable.hero_scifi,
-        targetSection = MagisSection.SERIES,
-        isLive = false
-    ),
-    HeroSlide(
-        eyebrow = "EXPLORACIÓN & CIENCIA",
-        title = "Documentales del Mundo en 1080p",
-        subtitle = "BBC Earth, BBC Historia, Curiosity y DW Documental reunidos en una sala editorial sin ruido.",
-        tags = listOf("NATURALEZA", "HISTORIA", "FULL HD"),
-        imageRes = R.drawable.hero_docs,
-        targetSection = MagisSection.DOCS,
-        isLive = false
-    ),
-    HeroSlide(
-        eyebrow = "ANIMÉ & FAMILIA",
-        title = "Animé Clásico y Dibujos 24hs",
-        subtitle = "Anime Visión, clásicos doblados al español latino y entretenimiento seguro para toda la familia.",
-        tags = listOf("DOBLADO", "24/7", "FAMILIA"),
-        imageRes = R.drawable.hero_anime,
-        targetSection = MagisSection.ANIME,
-        isLive = false
-    )
-)
+private fun Channel.matchesCategory(vararg keys: String): Boolean {
+    val g = group.orEmpty().lowercase()
+    return keys.any { g.contains(it) }
+}
 
 @Composable
 fun HomeScreen(
@@ -184,704 +102,816 @@ fun HomeScreen(
 ) {
     val state by viewModel.state.collectAsState()
     val activeSection = remember(state.activeSectionName) {
-        MagisSection.entries.firstOrNull { it.name == state.activeSectionName } ?: MagisSection.HOME
+        AuraSection.entries.firstOrNull { it.name == state.activeSectionName } ?: AuraSection.HOME
     }
-    val searchQuery = state.searchQuery
-    var detailsTarget by remember { mutableStateOf<Pair<List<Channel>, Int>?>(null) }
+    val query = state.searchQuery.trim()
+    var selectedMedia by remember { mutableStateOf<TmdbCatalogEntity?>(null) }
 
-    val argentinaMain = remember(state.channels) {
-        state.channels.filter {
-            val g = it.group.orEmpty()
-            g.equals("Argentina", ignoreCase = true) || g.equals("Música", ignoreCase = true)
-        }
-    }
-    val sportsChannels = remember(state.channels) {
-        state.channels.filter { it.group.equals("Deportes", ignoreCase = true) }
-    }
-    val newsChannels = remember(state.channels) {
-        state.channels.filter { it.group.equals("Noticias", ignoreCase = true) }
-    }
-    val movieChannels = remember(state.channels) {
-        state.channels.filter {
-            val g = it.group.orEmpty()
-            g.equals("Películas VOD", ignoreCase = true) ||
-                g.equals("Películas", ignoreCase = true) ||
-                g.equals("Cine", ignoreCase = true)
-        }.sortedByDescending { it.group.equals("Películas VOD", ignoreCase = true) }
-    }
-    val seriesChannels = remember(state.channels) {
-        state.channels.filter {
-            val g = it.group.orEmpty()
-            g.equals("Series VOD", ignoreCase = true) ||
-                g.equals("Series", ignoreCase = true) ||
-                g.equals("Novelas", ignoreCase = true) ||
-                g.equals("Comedia", ignoreCase = true)
-        }.sortedByDescending { it.group.equals("Series VOD", ignoreCase = true) }
-    }
-    val docsChannels = remember(state.channels) {
-        state.channels.filter {
-            val g = it.group.orEmpty()
-            g.equals("Documentales VOD", ignoreCase = true) || g.equals("Documentales", ignoreCase = true)
-        }.sortedByDescending { it.group.equals("Documentales VOD", ignoreCase = true) }
-    }
-    val kidsChannels = remember(state.channels) {
-        state.channels.filter {
-            val g = it.group.orEmpty()
-            g.equals("Dibujos VOD", ignoreCase = true) || g.equals("Dibujos Animados", ignoreCase = true)
-        }.sortedByDescending { it.group.equals("Dibujos VOD", ignoreCase = true) }
-    }
-    val animeChannels = remember(state.channels) {
-        state.channels.filter {
-            val g = it.group.orEmpty()
-            g.equals("Animé VOD", ignoreCase = true) || g.equals("Animé", ignoreCase = true)
-        }.sortedByDescending { it.group.equals("Animé VOD", ignoreCase = true) }
-    }
-    val favoriteChannels = remember(state.channels, state.favoriteIds) {
-        state.channels.filter { state.favoriteIds.contains(it.id) }
-    }
-
-    val filteredMovies = remember(movieChannels, state.movieFilter) {
-        when (state.movieFilter) {
-            "A la carta" -> movieChannels.filter { it.group.equals("Películas VOD", ignoreCase = true) }
-            "Canales 24hs" -> movieChannels.filterNot { it.group.equals("Películas VOD", ignoreCase = true) }
-            else -> movieChannels
-        }
-    }
-    val filteredSeries = remember(seriesChannels, state.seriesFilter) {
-        when (state.seriesFilter) {
-            "A la carta" -> seriesChannels.filter { it.group.equals("Series VOD", ignoreCase = true) }
-            "Canales 24hs" -> seriesChannels.filterNot { it.group.equals("Series VOD", ignoreCase = true) }
-            else -> seriesChannels
-        }
-    }
-    val filteredDocs = remember(docsChannels, state.docsFilter) {
-        when (state.docsFilter) {
-            "Documentales VOD" -> docsChannels.filter { it.group.equals("Documentales VOD", ignoreCase = true) }
-            "Canales 24hs" -> docsChannels.filterNot { it.group.equals("Documentales VOD", ignoreCase = true) }
-            else -> docsChannels
-        }
-    }
-    val filteredKids = remember(kidsChannels, state.kidsFilter) {
-        when (state.kidsFilter) {
-            "Episodios VOD" -> kidsChannels.filter { it.group.equals("Dibujos VOD", ignoreCase = true) }
-            "Canales 24hs" -> kidsChannels.filterNot { it.group.equals("Dibujos VOD", ignoreCase = true) }
-            else -> kidsChannels
-        }
-    }
-    val filteredAnime = remember(animeChannels, state.animeFilter) {
-        when (state.animeFilter) {
-            "Episodios VOD" -> animeChannels.filter { it.group.equals("Animé VOD", ignoreCase = true) }
-            "Canales 24hs" -> animeChannels.filterNot { it.group.equals("Animé VOD", ignoreCase = true) }
-            else -> animeChannels
-        }
-    }
-
-    val displayedSectionList = remember(
-        activeSection,
-        searchQuery,
-        state.channels,
-        argentinaMain,
-        sportsChannels,
-        newsChannels,
-        filteredMovies,
-        filteredSeries,
-        filteredDocs,
-        filteredKids,
-        filteredAnime,
-        favoriteChannels
-    ) {
+    val filteredChannels = remember(state.channels, activeSection, state.favoriteIds, query) {
         val base = when (activeSection) {
-            MagisSection.HOME -> state.channels
-            MagisSection.ARGENTINA -> argentinaMain
-            MagisSection.SPORTS -> sportsChannels
-            MagisSection.NEWS -> newsChannels
-            MagisSection.MOVIES -> filteredMovies
-            MagisSection.SERIES -> filteredSeries
-            MagisSection.DOCS -> filteredDocs
-            MagisSection.KIDS -> filteredKids
-            MagisSection.ANIME -> filteredAnime
-            MagisSection.FAVORITES -> favoriteChannels
+            AuraSection.HOME, AuraSection.LIVE -> state.channels
+            AuraSection.NEWS -> state.channels.filter { it.matchesCategory("news", "noticia") }
+            AuraSection.SPORTS -> state.channels.filter { it.matchesCategory("sport", "deporte") }
+            AuraSection.FAVORITES -> state.channels.filter { state.favoriteIds.contains(it.id) }
+            AuraSection.MOVIES -> state.channels.filter { it.matchesCategory("movie", "cine", "película", "pelicula") }
+            AuraSection.SERIES -> state.channels.filter { it.matchesCategory("series", "entertainment", "novela", "comedy") }
         }
-        if (searchQuery.isBlank()) base else base.filter {
-            it.name.contains(searchQuery, ignoreCase = true) ||
-                it.group.orEmpty().contains(searchQuery, ignoreCase = true)
+        if (query.isBlank()) base else base.filter {
+            it.name.contains(query, ignoreCase = true) || it.group.orEmpty().contains(query, ignoreCase = true)
         }
     }
 
-    var selectedHeroIndex by remember { mutableIntStateOf(0) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(7000)
-            selectedHeroIndex = (selectedHeroIndex + 1) % HERO_SLIDES.size
+    val filteredMovies = remember(state.movies, query) {
+        if (query.isBlank()) state.movies else state.movies.filter {
+            it.title.contains(query, ignoreCase = true) || it.overview.contains(query, ignoreCase = true)
         }
     }
-    val currentHero = HERO_SLIDES[selectedHeroIndex]
 
-    Box(
+    val filteredSeries = remember(state.series, query) {
+        if (query.isBlank()) state.series else state.series.filter {
+            it.title.contains(query, ignoreCase = true) || it.overview.contains(query, ignoreCase = true)
+        }
+    }
+
+    Column(
         modifier = Modifier
             .fillMaxSize()
             .background(VisionColors.Background)
     ) {
-        Row(modifier = Modifier.fillMaxSize()) {
-            // Sidebar navegación TV
-            Surface(
-                modifier = Modifier
-                    .width(100.dp)
-                    .fillMaxHeight(),
-                color = VisionColors.Surface.copy(alpha = 0.95f),
-                tonalElevation = 8.dp
-            ) {
-                Column(
+        // Header compacto compatible con celular y TV
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
                     modifier = Modifier
-                        .fillMaxSize()
-                        .padding(vertical = 16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.SpaceBetween
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(VisionColors.Primary),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Box(
-                            modifier = Modifier
-                                .size(56.dp)
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(VisionColors.Accent.copy(alpha = 0.15f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.LiveTv,
-                                contentDescription = "Logo",
-                                tint = VisionColors.Accent,
-                                modifier = Modifier.size(32.dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = "AURA TV",
-                            color = Color.White,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.sp
+                    Icon(
+                        imageVector = Icons.Rounded.LiveTv,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(10.dp))
+                Column {
+                    Text(
+                        text = "AURA TV",
+                        color = VisionColors.TextPrimary,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.2.sp
+                    )
+                    Text(
+                        text = "${state.channels.size} canales · ${state.movies.size + state.series.size} títulos",
+                        color = VisionColors.TextSecondary,
+                        fontSize = 11.sp
+                    )
+                }
+            }
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { viewModel.refreshCatalog(forceRefresh = true) }) {
+                    if (state.isPreloading) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = VisionColors.Gold
                         )
-                    }
-
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .verticalScroll(rememberScrollState())
-                            .padding(vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        MagisSection.entries.forEach { section ->
-                            val isSelected = activeSection == section
-                            val interactionSource = remember { MutableInteractionSource() }
-                            val isFocused by interactionSource.collectIsFocusedAsState()
-
-                            val bgAlpha = when {
-                                isSelected -> 0.25f
-                                isFocused -> 0.15f
-                                else -> 0f
-                            }
-                            val contentColor = if (isSelected || isFocused) VisionColors.Accent else Color.LightGray
-
-                            Box(
-                                modifier = Modifier
-                                    .size(72.dp, 56.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(VisionColors.Accent.copy(alpha = bgAlpha))
-                                    .clickable(
-                                        interactionSource = interactionSource,
-                                        indication = null
-                                    ) {
-                                        viewModel.selectSection(section.name)
-                                    },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.Center
-                                ) {
-                                    Icon(
-                                        imageVector = section.icon,
-                                        contentDescription = section.label,
-                                        tint = contentColor,
-                                        modifier = Modifier.size(24.dp)
-                                    )
-                                    Spacer(modifier = Modifier.height(2.dp))
-                                    Text(
-                                        text = section.label,
-                                        color = contentColor,
-                                        fontSize = 9.sp,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    IconButton(
-                        onClick = onOpenSettings,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clip(CircleShape)
-                            .background(VisionColors.SurfaceElevated)
-                    ) {
+                    } else {
                         Icon(
-                            imageVector = Icons.Rounded.Settings,
-                            contentDescription = "Ajustes",
-                            tint = Color.White,
-                            modifier = Modifier.size(24.dp)
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = "Actualizar",
+                            tint = VisionColors.TextPrimary
                         )
+                    }
+                }
+                IconButton(onClick = onOpenSettings) {
+                    Icon(
+                        imageVector = Icons.Rounded.Settings,
+                        contentDescription = "Ajustes",
+                        tint = VisionColors.TextPrimary
+                    )
+                }
+            }
+        }
+
+        // Buscador ancho completo adaptable
+        OutlinedTextField(
+            value = state.searchQuery,
+            onValueChange = { viewModel.updateSearchQuery(it) },
+            placeholder = {
+                Text(
+                    "Buscar canales, películas o series...",
+                    color = VisionColors.TextSecondary,
+                    fontSize = 13.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            },
+            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = VisionColors.Gold) },
+            trailingIcon = if (state.searchQuery.isNotEmpty()) {
+                {
+                    IconButton(onClick = { viewModel.updateSearchQuery("") }) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Limpiar", tint = VisionColors.TextSecondary)
+                    }
+                }
+            } else null,
+            singleLine = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+            shape = RoundedCornerShape(12.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = VisionColors.Gold,
+                unfocusedBorderColor = VisionColors.Border,
+                focusedContainerColor = VisionColors.SurfaceElevated,
+                unfocusedContainerColor = VisionColors.Surface,
+                focusedTextColor = Color.White,
+                unfocusedTextColor = Color.White
+            )
+        )
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // Pestañas horizontales (perfectas en celular y TV)
+        LazyRow(
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            items(AuraSection.entries) { section ->
+                val selected = activeSection == section
+                FilterChip(
+                    selected = selected,
+                    onClick = { viewModel.selectSection(section.name) },
+                    label = {
+                        Text(
+                            text = section.label,
+                            fontSize = 12.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = section.icon,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = VisionColors.Primary,
+                        selectedLabelColor = Color.White,
+                        selectedLeadingIconColor = Color.White,
+                        containerColor = VisionColors.SurfaceCard,
+                        labelColor = VisionColors.TextSecondary,
+                        iconColor = VisionColors.TextSecondary
+                    ),
+                    border = FilterChipDefaults.filterChipBorder(
+                        enabled = true,
+                        selected = selected,
+                        borderColor = if (selected) VisionColors.Primary else VisionColors.Border
+                    )
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // Contenido principal
+        when {
+            state.isLoading && state.channels.isEmpty() && state.movies.isEmpty() -> {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        CircularProgressIndicator(color = VisionColors.Gold)
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text("Cargando canales y estrenos...", color = VisionColors.TextSecondary, fontSize = 14.sp)
                     }
                 }
             }
 
-            // Contenido principal
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-            ) {
-                // TopBar / Header
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 24.dp, vertical = 16.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
-                        Text(
-                            text = activeSection.label,
-                            color = Color.White,
-                            fontSize = 24.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "Aura TV Premium Pro — Entretenimiento 24/7 en Alta Definición",
-                            color = Color.Gray,
-                            fontSize = 12.sp
-                        )
-                    }
+            activeSection == AuraSection.HOME -> {
+                HomeOverviewContent(
+                    channels = filteredChannels,
+                    movies = filteredMovies,
+                    series = filteredSeries,
+                    favoriteIds = state.favoriteIds,
+                    error = state.error,
+                    onChannelPlay = { idx -> onChannelClick(filteredChannels, idx) },
+                    onToggleFavorite = { viewModel.toggleFavorite(it) },
+                    onSelectMedia = { selectedMedia = it },
+                    onSeeAllChannels = { viewModel.selectSection(AuraSection.LIVE.name) },
+                    onSeeAllMovies = { viewModel.selectSection(AuraSection.MOVIES.name) },
+                    onSeeAllSeries = { viewModel.selectSection(AuraSection.SERIES.name) },
+                    onRetry = { viewModel.refreshCatalog(forceRefresh = true) }
+                )
+            }
 
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        OutlinedTextField(
-                            value = searchQuery,
-                            onValueChange = { viewModel.updateSearchQuery(it) },
-                            placeholder = { Text("Buscar canales, películas...", color = Color.Gray, fontSize = 13.sp) },
-                            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = VisionColors.Accent) },
-                            trailingIcon = if (searchQuery.isNotEmpty()) {
-                                {
-                                    IconButton(onClick = { viewModel.updateSearchQuery("") }) {
-                                        Icon(Icons.Rounded.Close, contentDescription = null, tint = Color.Gray)
-                                    }
-                                }
-                            } else null,
-                            singleLine = true,
-                            modifier = Modifier.width(280.dp),
-                            shape = RoundedCornerShape(12.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = VisionColors.Accent,
-                                unfocusedBorderColor = VisionColors.SurfaceElevated,
-                                focusedContainerColor = VisionColors.Surface,
-                                unfocusedContainerColor = VisionColors.Surface,
-                                focusedTextColor = Color.White,
-                                unfocusedTextColor = Color.White
-                            )
-                        )
-                    }
+            activeSection == AuraSection.MOVIES -> {
+                if (filteredMovies.isEmpty()) {
+                    EmptySectionState(
+                        message = "Aún no hay películas cargadas. Verificá tu conexión y tocá Actualizar.",
+                        onRetry = { viewModel.refreshCatalog(forceRefresh = true) }
+                    )
+                } else {
+                    TmdbGridSection(items = filteredMovies, onSelect = { selectedMedia = it })
                 }
+            }
 
-                // Cuerpo de la vista
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                    contentPadding = PaddingValues(bottom = 32.dp)
-                ) {
-                    if (activeSection == MagisSection.HOME && searchQuery.isBlank()) {
-                        item {
-                            // Hero Banner
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(300.dp)
-                                    .padding(horizontal = 24.dp)
-                                    .clip(RoundedCornerShape(20.dp))
-                                    .background(VisionColors.Surface)
-                            ) {
-                                Image(
-                                    painter = painterResource(id = currentHero.imageRes),
-                                    contentDescription = null,
-                                    modifier = Modifier.fillMaxSize(),
-                                    contentScale = ContentScale.Crop
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .background(
-                                            Brush.horizontalGradient(
-                                                colors = listOf(
-                                                    Color.Black.copy(alpha = 0.9f),
-                                                    Color.Black.copy(alpha = 0.5f),
-                                                    Color.Transparent
-                                                ),
-                                                startX = 0f,
-                                                endX = 800f
-                                            )
-                                        )
-                                )
+            activeSection == AuraSection.SERIES -> {
+                if (filteredSeries.isEmpty()) {
+                    EmptySectionState(
+                        message = "Aún no hay series cargadas. Verificá tu conexión y tocá Actualizar.",
+                        onRetry = { viewModel.refreshCatalog(forceRefresh = true) }
+                    )
+                } else {
+                    TmdbGridSection(items = filteredSeries, onSelect = { selectedMedia = it })
+                }
+            }
 
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .padding(32.dp),
-                                    verticalArrangement = Arrangement.Center
-                                ) {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        currentHero.tags.forEach { tag ->
-                                            Surface(
-                                                color = VisionColors.Accent.copy(alpha = 0.2f),
-                                                shape = RoundedCornerShape(6.dp),
-                                                border = BorderStroke(1.dp, VisionColors.Accent.copy(alpha = 0.5f))
-                                            ) {
-                                                Text(
-                                                    text = tag,
-                                                    color = VisionColors.Accent,
-                                                    fontSize = 10.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                                )
-                                            }
-                                        }
-                                    }
-                                    Spacer(modifier = Modifier.height(12.dp))
-                                    Text(
-                                        text = currentHero.title,
-                                        color = Color.White,
-                                        fontSize = 28.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    Text(
-                                        text = currentHero.subtitle,
-                                        color = Color.LightGray,
-                                        fontSize = 13.sp,
-                                        maxLines = 2,
-                                        modifier = Modifier.widthIn(max = 550.dp)
-                                    )
-                                    Spacer(modifier = Modifier.height(16.dp))
-                                    Button(
-                                        onClick = { viewModel.selectSection(currentHero.targetSection.name) },
-                                        colors = ButtonDefaults.buttonColors(containerColor = VisionColors.Accent),
-                                        shape = RoundedCornerShape(12.dp)
-                                    ) {
-                                        Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = Color.Black)
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Text(
-                                            text = if (currentHero.isLive) "Ver en Directo" else "Explorar Colección",
-                                            color = Color.Black,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                }
-                            }
-                            Spacer(modifier = Modifier.height(24.dp))
+            else -> {
+                if (filteredChannels.isEmpty()) {
+                    EmptySectionState(
+                        message = if (activeSection == AuraSection.FAVORITES) {
+                            "Todavía no agregaste canales favoritos."
+                        } else {
+                            "No se encontraron canales en esta categoría."
+                        },
+                        onRetry = { viewModel.refreshCatalog(forceRefresh = true) }
+                    )
+                } else {
+                    LazyVerticalGrid(
+                        columns = GridCells.Adaptive(minSize = 148.dp),
+                        contentPadding = PaddingValues(16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        itemsIndexed(filteredChannels) { index, channel ->
+                            ChannelCard(
+                                channel = channel,
+                                isFavorite = state.favoriteIds.contains(channel.id),
+                                onClick = { onChannelClick(filteredChannels, index) },
+                                onToggleFavorite = { viewModel.toggleFavorite(channel.id) }
+                            )
                         }
                     }
+                }
+            }
+        }
+    }
 
-                    // Secciones de Canales y Contenido
-                    item {
-                        Column(modifier = Modifier.padding(horizontal = 24.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
+    selectedMedia?.let { item ->
+        MediaDetailsDialog(
+            item = item,
+            onDismiss = { selectedMedia = null }
+        )
+    }
+}
+
+@Composable
+private fun HomeOverviewContent(
+    channels: List<Channel>,
+    movies: List<TmdbCatalogEntity>,
+    series: List<TmdbCatalogEntity>,
+    favoriteIds: Set<String>,
+    error: String?,
+    onChannelPlay: (Int) -> Unit,
+    onToggleFavorite: (String) -> Unit,
+    onSelectMedia: (TmdbCatalogEntity) -> Unit,
+    onSeeAllChannels: () -> Unit,
+    onSeeAllMovies: () -> Unit,
+    onSeeAllSeries: () -> Unit,
+    onRetry: () -> Unit
+) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp)
+    ) {
+        if (error != null && channels.isEmpty() && movies.isEmpty()) {
+            item {
+                EmptySectionState(message = error, onRetry = onRetry)
+            }
+        }
+
+        // Hero destacado real (TMDB backdrop)
+        val heroItem = movies.firstOrNull { !it.backdropUrl.isNullOrBlank() }
+            ?: series.firstOrNull { !it.backdropUrl.isNullOrBlank() }
+        if (heroItem != null) {
+            item {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .height(210.dp)
+                        .clickable { onSelectMedia(heroItem) },
+                    shape = RoundedCornerShape(18.dp),
+                    color = VisionColors.SurfaceCard,
+                    border = BorderStroke(1.dp, VisionColors.Border)
+                ) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        AsyncImage(
+                            model = heroItem.backdropUrl ?: heroItem.posterUrl,
+                            contentDescription = heroItem.title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(
+                                    Brush.verticalGradient(
+                                        colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.88f))
+                                    )
+                                )
+                        )
+                        Column(
+                            modifier = Modifier
+                                .align(Alignment.BottomStart)
+                                .padding(16.dp)
+                        ) {
+                            Text(
+                                text = "DESTACADO EN STREAMING",
+                                color = VisionColors.Gold,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 1.sp
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = heroItem.title,
+                                color = Color.White,
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (heroItem.overview.isNotBlank()) {
+                                Spacer(modifier = Modifier.height(2.dp))
                                 Text(
-                                    text = if (searchQuery.isNotBlank()) "Resultados para \"$searchQuery\"" else "Canales y Contenido Disponible (${displayedSectionList.size})",
-                                    color = Color.White,
-                                    fontSize = 18.sp,
-                                    fontWeight = FontWeight.Bold
+                                    text = heroItem.overview,
+                                    color = Color.LightGray,
+                                    fontSize = 12.sp,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            Spacer(modifier = Modifier.height(16.dp))
-
-                            if (displayedSectionList.isEmpty()) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(200.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = "No se encontraron canales o contenidos en esta sección.",
-                                        color = Color.Gray,
-                                        fontSize = 14.sp
-                                    )
-                                }
-                            } else {
-                                LazyVerticalGrid(
-                                    columns = GridCells.Adaptive(minSize = 180.dp),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(600.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                                ) {
-                                    itemsIndexed(displayedSectionList) { index, channel ->
-                                        val interactionSource = remember { MutableInteractionSource() }
-                                        val isFocused by interactionSource.collectIsFocusedAsState()
-                                        val isFavorite = state.favoriteIds.contains(channel.id)
-
-                                        val scale by animateFloatAsState(
-                                            targetValue = if (isFocused) 1.05f else 1f,
-                                            animationSpec = tween(150),
-                                            label = "scale"
-                                        )
-
-                                        Surface(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .aspectRatio(0.8f)
-                                                .graphicsLayer {
-                                                    scaleX = scale
-                                                    scaleY = scale
-                                                },
-                                            shape = RoundedCornerShape(16.dp),
-                                            color = VisionColors.Surface,
-                                            border = BorderStroke(
-                                                width = if (isFocused) 2.5.dp else 1.dp,
-                                                color = if (isFocused) VisionColors.Accent else VisionColors.SurfaceElevated
-                                            ),
-                                            onClick = {
-                                                detailsTarget = Pair(displayedSectionList, index)
-                                            }
-                                        ) {
-                                            Box(modifier = Modifier.fillMaxSize()) {
-                                                if (!channel.logoUrl.isNullOrBlank()) {
-                                                    AsyncImage(
-                                                        model = channel.logoUrl,
-                                                        contentDescription = channel.name,
-                                                        modifier = Modifier.fillMaxSize(),
-                                                        contentScale = ContentScale.Crop
-                                                    )
-                                                } else {
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .fillMaxSize()
-                                                            .background(VisionColors.SurfaceElevated),
-                                                        contentAlignment = Alignment.Center
-                                                    ) {
-                                                        Icon(
-                                                            imageVector = Icons.Rounded.LiveTv,
-                                                            contentDescription = null,
-                                                            tint = Color.Gray,
-                                                            modifier = Modifier.size(48.dp)
-                                                        )
-                                                    }
-                                                }
-
-                                                Box(
-                                                    modifier = Modifier
-                                                        .fillMaxSize()
-                                                        .background(
-                                                            Brush.verticalGradient(
-                                                                colors = listOf(
-                                                                    Color.Transparent,
-                                                                    Color.Black.copy(alpha = 0.85f)
-                                                                ),
-                                                                startY = 150f
-                                                            )
-                                                        )
-                                                )
-
-                                                Column(
-                                                    modifier = Modifier
-                                                        .align(Alignment.BottomStart)
-                                                        .padding(12.dp)
-                                                ) {
-                                                    Text(
-                                                        text = channel.name,
-                                                        color = Color.White,
-                                                        fontSize = 13.sp,
-                                                        fontWeight = FontWeight.Bold,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis
-                                                    )
-                                                    Spacer(modifier = Modifier.height(2.dp))
-                                                    Text(
-                                                        text = channel.group ?: "General",
-                                                        color = VisionColors.Accent,
-                                                        fontSize = 10.sp,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis
-                                                    )
-                                                }
-
-                                                IconButton(
-                                                    onClick = { viewModel.toggleFavorite(channel.id) },
-                                                    modifier = Modifier
-                                                        .align(Alignment.TopEnd)
-                                                        .padding(8.dp)
-                                                        .size(32.dp)
-                                                        .background(Color.Black.copy(alpha = 0.6f), CircleShape)
-                                                ) {
-                                                    Icon(
-                                                        imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.StarOutline,
-                                                        contentDescription = "Favorito",
-                                                        tint = if (isFavorite) Color.Red else Color.White,
-                                                        modifier = Modifier.size(16.dp)
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
+                            Spacer(modifier = Modifier.height(6.dp))
+                            RatingBadgeRow(heroItem)
                         }
                     }
                 }
             }
         }
 
-        // Modal de Detalles / Reproducción
-        detailsTarget?.let { (list, initialIdx) ->
-            val channel = list[initialIdx]
-            val isFavorite = state.favoriteIds.contains(channel.id)
+        // Canales en vivo de Argentina (1 toque para reproducir)
+        if (channels.isNotEmpty()) {
+            item {
+                SectionHeader(
+                    title = "En Vivo · Argentina (${channels.size})",
+                    actionLabel = "Ver todos",
+                    onAction = onSeeAllChannels
+                )
+            }
+            item {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    itemsIndexed(channels.take(24)) { index, ch ->
+                        ChannelCard(
+                            channel = ch,
+                            isFavorite = favoriteIds.contains(ch.id),
+                            onClick = { onChannelPlay(index) },
+                            onToggleFavorite = { onToggleFavorite(ch.id) },
+                            modifier = Modifier.width(150.dp)
+                        )
+                    }
+                }
+            }
+        }
 
-            Dialog(
-                onDismissRequest = { detailsTarget = null },
-                properties = DialogProperties(usePlatformDefaultWidth = false)
+        // Películas reales (TMDB + IMDb OMDb)
+        if (movies.isNotEmpty()) {
+            item {
+                SectionHeader(
+                    title = "Películas Populares",
+                    actionLabel = "Ver todas",
+                    onAction = onSeeAllMovies
+                )
+            }
+            item {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    items(movies) { movie ->
+                        MediaPosterCard(
+                            item = movie,
+                            onClick = { onSelectMedia(movie) },
+                            modifier = Modifier.width(136.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        // Series reales (TMDB + IMDb OMDb)
+        if (series.isNotEmpty()) {
+            item {
+                SectionHeader(
+                    title = "Series Destacadas",
+                    actionLabel = "Ver todas",
+                    onAction = onSeeAllSeries
+                )
+            }
+            item {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    items(series) { show ->
+                        MediaPosterCard(
+                            item = show,
+                            onClick = { onSelectMedia(show) },
+                            modifier = Modifier.width(136.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SectionHeader(title: String, actionLabel: String, onAction: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = title,
+            color = VisionColors.TextPrimary,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Bold
+        )
+        Text(
+            text = actionLabel,
+            color = VisionColors.Gold,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .clickable(onClick = onAction)
+                .padding(horizontal = 6.dp, vertical = 4.dp)
+        )
+    }
+}
+
+@Composable
+private fun ChannelCard(
+    channel: Channel,
+    isFavorite: Boolean,
+    onClick: () -> Unit,
+    onToggleFavorite: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier
+            .height(126.dp)
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(14.dp),
+        color = VisionColors.SurfaceCard,
+        border = BorderStroke(1.dp, VisionColors.Border)
+    ) {
+        Box(modifier = Modifier.fillMaxSize().padding(10.dp)) {
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.SpaceBetween
             ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(VisionColors.Accent)
+                        )
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text(
+                            text = "EN VIVO",
+                            color = VisionColors.Accent,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Icon(
+                        imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.StarOutline,
+                        contentDescription = "Favorito",
+                        tint = if (isFavorite) VisionColors.Primary else VisionColors.TextSecondary,
+                        modifier = Modifier
+                            .size(18.dp)
+                            .clickable(onClick = onToggleFavorite)
+                    )
+                }
+
                 Box(
                     modifier = Modifier
-                        .fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.85f)),
+                        .fillMaxWidth()
+                        .height(48.dp),
                     contentAlignment = Alignment.Center
                 ) {
+                    if (!channel.logoUrl.isNullOrBlank()) {
+                        AsyncImage(
+                            model = channel.logoUrl,
+                            contentDescription = channel.name,
+                            modifier = Modifier.fillMaxSize(),
+                            contentScale = ContentScale.Fit
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.LiveTv,
+                            contentDescription = null,
+                            tint = VisionColors.TextSecondary,
+                            modifier = Modifier.size(30.dp)
+                        )
+                    }
+                }
+
+                Column {
+                    Text(
+                        text = channel.name,
+                        color = VisionColors.TextPrimary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = channel.group?.replaceFirstChar { it.uppercase() } ?: "General",
+                        color = VisionColors.TextSecondary,
+                        fontSize = 10.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TmdbGridSection(items: List<TmdbCatalogEntity>, onSelect: (TmdbCatalogEntity) -> Unit) {
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(minSize = 124.dp),
+        contentPadding = PaddingValues(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+        modifier = Modifier.fillMaxSize()
+    ) {
+        items(items) { media ->
+            MediaPosterCard(item = media, onClick = { onSelect(media) })
+        }
+    }
+}
+
+@Composable
+private fun MediaPosterCard(
+    item: TmdbCatalogEntity,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier.clickable(onClick = onClick),
+        shape = RoundedCornerShape(14.dp),
+        color = VisionColors.SurfaceCard,
+        border = BorderStroke(1.dp, VisionColors.Border)
+    ) {
+        Column {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(2f / 3f)
+                    .background(VisionColors.SurfaceElevated)
+            ) {
+                if (!item.posterUrl.isNullOrBlank()) {
+                    AsyncImage(
+                        model = item.posterUrl,
+                        contentDescription = item.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Rounded.Movie,
+                        contentDescription = null,
+                        tint = VisionColors.TextSecondary,
+                        modifier = Modifier.align(Alignment.Center).size(32.dp)
+                    )
+                }
+                if (item.voteAverage > 0.0) {
                     Surface(
-                        modifier = Modifier
-                            .width(750.dp)
-                            .height(450.dp)
-                            .clip(RoundedCornerShape(24.dp)),
-                        color = VisionColors.Surface,
-                        border = BorderStroke(1.dp, VisionColors.SurfaceElevated)
+                        color = Color.Black.copy(alpha = 0.78f),
+                        shape = RoundedCornerShape(6.dp),
+                        modifier = Modifier.align(Alignment.TopEnd).padding(6.dp)
                     ) {
-                        Row(modifier = Modifier.fillMaxSize()) {
-                            // Poster / Logo izq
-                            Box(
-                                modifier = Modifier
-                                    .width(280.dp)
-                                    .fillMaxHeight()
-                                    .background(VisionColors.SurfaceElevated),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                if (!channel.logoUrl.isNullOrBlank()) {
-                                    AsyncImage(
-                                        model = channel.logoUrl,
-                                        contentDescription = channel.name,
-                                        modifier = Modifier.fillMaxSize(),
-                                        contentScale = ContentScale.Crop
-                                    )
-                                } else {
-                                    Icon(
-                                        imageVector = Icons.Rounded.LiveTv,
-                                        contentDescription = null,
-                                        tint = Color.Gray,
-                                        modifier = Modifier.size(64.dp)
-                                    )
-                                }
-                            }
-
-                            // Info der
-                            Column(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight()
-                                    .padding(32.dp),
-                                verticalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Column {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Surface(
-                                            color = VisionColors.Accent.copy(alpha = 0.2f),
-                                            shape = RoundedCornerShape(6.dp)
-                                        ) {
-                                            Text(
-                                                text = channel.group ?: "EN VIVO",
-                                                color = VisionColors.Accent,
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                            )
-                                        }
-
-                                        IconButton(onClick = { detailsTarget = null }) {
-                                            Icon(Icons.Rounded.Close, contentDescription = "Cerrar", tint = Color.White)
-                                        }
-                                    }
-
-                                    Spacer(modifier = Modifier.height(16.dp))
-                                    Text(
-                                        text = channel.name,
-                                        color = Color.White,
-                                        fontSize = 24.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    Text(
-                                        text = "Señal en Alta Definición con conmutación automática de servidores y respaldo anti-cortes 24/7.",
-                                        color = Color.LightGray,
-                                        fontSize = 13.sp
-                                    )
-                                }
-
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(16.dp)
-                                ) {
-                                    Button(
-                                        onClick = {
-                                            val targetList = list
-                                            val targetIdx = initialIdx
-                                            detailsTarget = null
-                                            onChannelClick(targetList, targetIdx)
-                                        },
-                                        colors = ButtonDefaults.buttonColors(containerColor = VisionColors.Accent),
-                                        modifier = Modifier.weight(1f),
-                                        shape = RoundedCornerShape(12.dp)
-                                    ) {
-                                        Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = Color.Black)
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Text(text = "Reproducir Ahora", color = Color.Black, fontWeight = FontWeight.Bold)
-                                    }
-
-                                    OutlinedButton(
-                                        onClick = { viewModel.toggleFavorite(channel.id) },
-                                        shape = RoundedCornerShape(12.dp),
-                                        border = BorderStroke(1.dp, if (isFavorite) Color.Red else VisionColors.SurfaceElevated)
-                                    ) {
-                                        Icon(
-                                            imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.StarOutline,
-                                            contentDescription = null,
-                                            tint = if (isFavorite) Color.Red else Color.White
-                                        )
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Text(text = if (isFavorite) "En Favoritos" else "A Favoritos", color = Color.White)
-                                    }
-                                }
-                            }
+                        Row(
+                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Rounded.Star, contentDescription = null, tint = VisionColors.Gold, modifier = Modifier.size(11.dp))
+                            Spacer(modifier = Modifier.width(2.dp))
+                            Text(
+                                text = String.format("%.1f", item.voteAverage),
+                                color = Color.White,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold
+                            )
                         }
                     }
                 }
+            }
+            Column(modifier = Modifier.padding(8.dp)) {
+                Text(
+                    text = item.title,
+                    color = VisionColors.TextPrimary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                val year = item.releaseDate?.take(4).orEmpty()
+                val imdbText = item.imdbRating?.let { " · IMDb $it" }.orEmpty()
+                if (year.isNotBlank() || imdbText.isNotBlank()) {
+                    Text(
+                        text = "$year$imdbText",
+                        color = VisionColors.Gold,
+                        fontSize = 10.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RatingBadgeRow(item: TmdbCatalogEntity) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (item.voteAverage > 0.0) {
+            Text(
+                text = "TMDB ★ ${String.format("%.1f", item.voteAverage)}",
+                color = VisionColors.Gold,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+        if (!item.imdbRating.isNullOrBlank()) {
+            Text(
+                text = "IMDb ${item.imdbRating}",
+                color = Color.White,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+        val year = item.releaseDate?.take(4)
+        if (!year.isNullOrBlank()) {
+            Text(text = year, color = Color.LightGray, fontSize = 11.sp)
+        }
+    }
+}
+
+@Composable
+private fun MediaDetailsDialog(item: TmdbCatalogEntity, onDismiss: () -> Unit) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth(0.94f)
+                .clip(RoundedCornerShape(20.dp)),
+            color = VisionColors.Surface,
+            border = BorderStroke(1.dp, VisionColors.Border)
+        ) {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(200.dp)
+                        .background(VisionColors.SurfaceElevated)
+                ) {
+                    AsyncImage(
+                        model = item.backdropUrl ?: item.posterUrl,
+                        contentDescription = item.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(Color.Black.copy(alpha = 0.25f), VisionColors.Surface)
+                                )
+                            )
+                    )
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(8.dp)
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.6f))
+                    ) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Cerrar", tint = Color.White)
+                    }
+                }
+
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        text = item.title,
+                        color = Color.White,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    RatingBadgeRow(item)
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        text = item.overview.ifBlank { "Sin sinopsis disponible en español." },
+                        color = Color.LightGray,
+                        fontSize = 13.sp,
+                        lineHeight = 19.sp
+                    )
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Text(
+                        text = "Disponible en plataformas de streaming en Argentina (catálogo oficial TMDB / OMDb).",
+                        color = VisionColors.TextSecondary,
+                        fontSize = 11.sp
+                    )
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        OutlinedButton(onClick = onDismiss, shape = RoundedCornerShape(10.dp)) {
+                            Text("Cerrar", color = Color.White)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmptySectionState(message: String, onRetry: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(32.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(
+                imageVector = Icons.Rounded.LiveTv,
+                contentDescription = null,
+                tint = VisionColors.TextSecondary,
+                modifier = Modifier.size(44.dp)
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                text = message,
+                color = VisionColors.TextSecondary,
+                fontSize = 14.sp
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            Button(
+                onClick = onRetry,
+                colors = ButtonDefaults.buttonColors(containerColor = VisionColors.Primary),
+                shape = RoundedCornerShape(10.dp)
+            ) {
+                Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Actualizar", fontWeight = FontWeight.Bold)
             }
         }
     }

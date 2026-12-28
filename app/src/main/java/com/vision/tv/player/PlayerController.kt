@@ -3,6 +3,8 @@ package com.vision.tv.player
 import android.content.Context
 import android.net.Uri
 import androidx.annotation.OptIn
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -69,9 +71,15 @@ class PlayerController @Inject constructor(
 
     @OptIn(UnstableApi::class)
     private fun buildMediaSource(url: String) =
-        if (url.contains(".m3u8", ignoreCase = true) || url.contains("/play/", ignoreCase = true)) {
+        if (
+            url.contains(".m3u8", ignoreCase = true) ||
+            url.contains("/hls/", ignoreCase = true) ||
+            url.contains("/play/", ignoreCase = true) ||
+            url.contains("playlist", ignoreCase = true) ||
+            url.contains("manifest", ignoreCase = true)
+        ) {
             HlsMediaSource.Factory(createDataSourceFactory())
-                .setAllowChunklessPreparation(true)
+                .setAllowChunklessPreparation(false)
                 .createMediaSource(MediaItem.fromUri(Uri.parse(url)))
         } else {
             DefaultMediaSourceFactory(createDataSourceFactory())
@@ -83,21 +91,29 @@ class PlayerController @Inject constructor(
         val dataSourceFactory = createDataSourceFactory()
         val selector = DefaultTrackSelector(context)
         trackSelector = selector
+
+        val audioAttributes = AudioAttributes.Builder()
+            .setUsage(C.USAGE_MEDIA)
+            .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+            .build()
+
         val loadControl = DefaultLoadControl.Builder()
             .setBufferDurationsMs(
-                8_000,  // minBufferMs
-                20_000, // maxBufferMs
-                250,    // bufferForPlaybackMs -> arranque rapido (~0.25s)
-                800     // bufferForPlaybackAfterRebufferMs
+                10_000, // minBufferMs
+                28_000, // maxBufferMs
+                1_500,  // bufferForPlaybackMs (estable en 4G/WiFi)
+                2_500   // bufferForPlaybackAfterRebufferMs
             )
             .setPrioritizeTimeOverSizeThresholds(true)
-            .setBackBuffer(2_000, false)
+            .setBackBuffer(5_000, false)
             .build()
 
         return ExoPlayer.Builder(context)
             .setTrackSelector(selector)
             .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
             .setLoadControl(loadControl)
+            .setAudioAttributes(audioAttributes, true)
+            .setHandleAudioBecomingNoisy(true)
             .build()
             .also { player ->
                 player.addListener(object : Player.Listener {
@@ -121,7 +137,7 @@ class PlayerController @Inject constructor(
                     }
 
                     override fun onPlayerError(error: PlaybackException) {
-                        Timber.e(error, "Error: ${error.errorCodeName}")
+                        Timber.e(error, "Error de reproducción: %s", error.errorCodeName)
                         handleError(error)
                     }
 
@@ -217,7 +233,7 @@ class PlayerController @Inject constructor(
             return
         }
         retryCount++
-        val backoffMs = min(2_000L, 400L * 2.0.pow(retryCount - 1).toLong())
+        val backoffMs = min(2_500L, 500L * 2.0.pow(retryCount - 1).toLong())
         _state.value = PlayerState.Retrying(retryCount, maxRetries)
         retryJob?.cancel()
         retryJob = scope.launch {
