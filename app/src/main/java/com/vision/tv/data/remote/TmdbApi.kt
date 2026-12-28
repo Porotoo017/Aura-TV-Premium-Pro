@@ -87,6 +87,20 @@ interface TmdbApi {
         @Query("api_key") apiKey: String
     ): ProvidersResponse
 
+    @GET("/3/movie/{movie_id}/videos")
+    suspend fun getMovieVideos(
+        @Path("movie_id") movieId: Long,
+        @Query("api_key") apiKey: String,
+        @Query("language") language: String = DEFAULT_LANGUAGE
+    ): TmdbVideosResponse
+
+    @GET("/3/tv/{tv_id}/videos")
+    suspend fun getTvVideos(
+        @Path("tv_id") tvId: Long,
+        @Query("api_key") apiKey: String,
+        @Query("language") language: String = DEFAULT_LANGUAGE
+    ): TmdbVideosResponse
+
     companion object {
         const val BASE_URL = "https://api.themoviedb.org/"
         const val DEFAULT_REGION = "AR"

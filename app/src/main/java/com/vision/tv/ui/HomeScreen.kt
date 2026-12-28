@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Newspaper
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
@@ -78,12 +79,14 @@ import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import com.vision.tv.data.model.Channel
 import com.vision.tv.data.model.TmdbCatalogEntity
+import com.vision.tv.data.remote.WatchProvider
 import com.vision.tv.ui.home.HomeViewModel
 import com.vision.tv.ui.theme.VisionColors
 
 enum class AuraSection(val label: String, val icon: ImageVector) {
     HOME("Inicio", Icons.Rounded.Home),
     LIVE("En Vivo AR", Icons.Rounded.LiveTv),
+    FREE_VOD("Gratis Completas", Icons.Rounded.PlayArrow),
     MOVIES("Películas", Icons.Rounded.Movie),
     SERIES("Series", Icons.Rounded.Tv),
     NEWS("Noticias", Icons.Rounded.Newspaper),
@@ -119,6 +122,7 @@ fun HomeScreen(
     val sectionChannels = remember(matchingChannels, activeSection, state.favoriteIds) {
         when (activeSection) {
             AuraSection.HOME, AuraSection.LIVE -> matchingChannels
+            AuraSection.FREE_VOD -> if (query.isBlank()) state.freeVodItems else state.freeVodItems.filter { it.name.contains(query, true) || it.group.orEmpty().contains(query, true) }
             AuraSection.NEWS -> matchingChannels.filter { it.matchesCategory("news", "noticia") }
             AuraSection.SPORTS -> matchingChannels.filter { it.matchesCategory("sport", "deporte") }
             AuraSection.FAVORITES -> matchingChannels.filter { state.favoriteIds.contains(it.id) }
@@ -333,6 +337,9 @@ fun HomeScreen(
 
             activeSection == AuraSection.HOME -> {
                 HomeOverviewContent(
+                    freeVodItems = state.freeVodItems,
+                    onFreeVodPlay = { idx -> onChannelClick(state.freeVodItems, idx) },
+                    onSeeAllFreeVod = { viewModel.selectSection(AuraSection.FREE_VOD.name) },
                     channels = sectionChannels,
                     movies = state.movies,
                     series = state.series,
@@ -416,14 +423,31 @@ fun HomeScreen(
 
     selectedMedia?.let { item ->
         LaunchedEffect(item.id, item.mediaType) {
-            viewModel.loadImdbRating(item)
+            viewModel.loadMediaDetails(item)
         }
         MediaDetailsDialog(
             item = item,
             imdbRating = state.selectedImdbRating ?: item.imdbRating,
+            trailerUrl = state.selectedTrailerUrl,
+            providersAr = state.selectedProvidersAr,
+            isLoadingDetails = state.isLoadingDetails,
+            onPlayTrailer = { url ->
+                val trailerChannel = Channel(
+                    id = "trailer_${item.id}",
+                    name = "${item.title} (Tráiler Oficial)",
+                    url = url,
+                    logoUrl = item.backdropUrl ?: item.posterUrl,
+                    group = "Tráiler Oficial",
+                    youtubeUrl = url,
+                    sourceType = "youtube"
+                )
+                selectedMedia = null
+                viewModel.clearSelectedMediaDetails()
+                onChannelClick(listOf(trailerChannel), 0)
+            },
             onDismiss = {
                 selectedMedia = null
-                viewModel.clearSelectedImdbRating()
+                viewModel.clearSelectedMediaDetails()
             }
         )
     }
@@ -517,6 +541,9 @@ private fun GlobalSearchResultsView(
 
 @Composable
 private fun HomeOverviewContent(
+    freeVodItems: List<Channel>,
+    onFreeVodPlay: (Int) -> Unit,
+    onSeeAllFreeVod: () -> Unit,
     channels: List<Channel>,
     movies: List<TmdbCatalogEntity>,
     series: List<TmdbCatalogEntity>,
@@ -628,6 +655,32 @@ private fun HomeOverviewContent(
                             onClick = { onChannelPlay(index) },
                             onToggleFavorite = { onToggleFavorite(ch.id) },
                             modifier = Modifier.width(150.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        if (freeVodItems.isNotEmpty()) {
+            item {
+                SectionHeader(
+                    title = "Películas y Series Gratis (${freeVodItems.size})",
+                    actionLabel = "Ver todas",
+                    onAction = onSeeAllFreeVod
+                )
+            }
+            item {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    itemsIndexed(freeVodItems.take(24)) { index, vod ->
+                        ChannelCard(
+                            channel = vod,
+                            isFavorite = false,
+                            onClick = { onFreeVodPlay(index) },
+                            onToggleFavorite = {},
+                            modifier = Modifier.width(168.dp)
                         )
                     }
                 }
@@ -994,6 +1047,10 @@ private fun RatingBadgeRow(item: TmdbCatalogEntity, imdbRating: String?) {
 private fun MediaDetailsDialog(
     item: TmdbCatalogEntity,
     imdbRating: String?,
+    trailerUrl: String?,
+    providersAr: List<WatchProvider>,
+    isLoadingDetails: Boolean,
+    onPlayTrailer: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
     Dialog(
@@ -1058,16 +1115,65 @@ private fun MediaDetailsDialog(
                         lineHeight = 19.sp
                     )
                     Spacer(modifier = Modifier.height(16.dp))
-                    Text(
-                        text = "Catálogo oficial TMDB / IMDb (OMDb).",
-                        color = VisionColors.TextSecondary,
-                        fontSize = 11.sp
-                    )
+                    if (isLoadingDetails) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = VisionColors.Gold)
+                            Text("Buscando tráiler y plataformas en Argentina...", color = VisionColors.TextSecondary, fontSize = 11.sp)
+                        }
+                    } else if (providersAr.isNotEmpty()) {
+                        Text("Dónde verla completa (oficial):", color = VisionColors.Gold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Spacer(modifier = Modifier.height(8.dp))
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(providersAr) { p ->
+                                Surface(
+                                    color = VisionColors.SurfaceCard,
+                                    shape = RoundedCornerShape(10.dp),
+                                    border = BorderStroke(1.dp, VisionColors.Border)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        if (!p.fullLogoUrl.isNullOrBlank()) {
+                                            AsyncImage(
+                                                model = p.fullLogoUrl,
+                                                contentDescription = p.providerName,
+                                                modifier = Modifier.size(22.dp).clip(RoundedCornerShape(5.dp))
+                                            )
+                                        }
+                                        Text(p.providerName, color = Color.White, fontSize = 11.sp)
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        Text(
+                            text = "TMDB/OMDb proveen fichas, tráilers y disponibilidad oficial (no incluyen la película completa).",
+                            color = VisionColors.TextSecondary,
+                            fontSize = 11.sp
+                        )
+                    }
                     Spacer(modifier = Modifier.height(16.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End
+                        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
+                        if (!trailerUrl.isNullOrBlank()) {
+                            Button(
+                                onClick = { onPlayTrailer(trailerUrl) },
+                                colors = ButtonDefaults.buttonColors(containerColor = VisionColors.Primary),
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Ver tráiler", fontWeight = FontWeight.Bold)
+                            }
+                        }
                         OutlinedButton(onClick = onDismiss, shape = RoundedCornerShape(10.dp)) {
                             Text("Cerrar", color = Color.White)
                         }

@@ -53,4 +53,21 @@ data class WatchProvider(
     @SerializedName("provider_name") val providerName: String,
     @SerializedName("logo_path") val logoPath: String? = null,
     @SerializedName("display_priority") val displayPriority: Int = 0
+) {
+    val fullLogoUrl: String?
+        get() = logoPath?.takeIf { it.isNotBlank() }?.let { "https://image.tmdb.org/t/p/w154$it" }
+}
+
+data class TmdbVideosResponse(
+    @SerializedName("id") val id: Long,
+    @SerializedName("results") val results: List<TmdbVideo> = emptyList()
+)
+
+data class TmdbVideo(
+    @SerializedName("key") val key: String,
+    @SerializedName("site") val site: String? = null,
+    @SerializedName("type") val type: String? = null,
+    @SerializedName("name") val name: String? = null,
+    @SerializedName("official") val official: Boolean = false,
+    @SerializedName("iso_639_1") val language: String? = null
 )

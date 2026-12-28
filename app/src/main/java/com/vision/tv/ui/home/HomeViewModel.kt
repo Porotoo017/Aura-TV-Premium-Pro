@@ -7,6 +7,7 @@ import com.vision.tv.data.ChannelRepository
 import com.vision.tv.data.SourcesRepository
 import com.vision.tv.data.model.Channel
 import com.vision.tv.data.model.TmdbCatalogEntity
+import com.vision.tv.data.remote.WatchProvider
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -29,8 +30,12 @@ data class HomeUiState(
     val channels: List<Channel> = emptyList(),
     val movies: List<TmdbCatalogEntity> = emptyList(),
     val series: List<TmdbCatalogEntity> = emptyList(),
+    val freeVodItems: List<Channel> = emptyList(),
     val searchResults: List<TmdbCatalogEntity> = emptyList(),
     val selectedImdbRating: String? = null,
+    val selectedTrailerUrl: String? = null,
+    val selectedProvidersAr: List<WatchProvider> = emptyList(),
+    val isLoadingDetails: Boolean = false,
     val favoriteIds: Set<String> = emptySet(),
     val activeSectionName: String = "HOME",
     val searchQuery: String = ""
@@ -97,6 +102,10 @@ class HomeViewModel @Inject constructor(
                 }
         }
 
+        viewModelScope.launch {
+            val freeVod = runCatching { catalogRepository.fetchFreeFullVod() }.getOrDefault(emptyList())
+            _state.update { it.copy(freeVodItems = freeVod) }
+        }
         refreshCatalog(forceRefresh = false)
     }
 
@@ -150,19 +159,41 @@ class HomeViewModel @Inject constructor(
         }
     }
 
-    fun loadImdbRating(item: TmdbCatalogEntity) {
-        _state.update { it.copy(selectedImdbRating = item.imdbRating) }
-        if (!item.imdbRating.isNullOrBlank()) return
+    fun loadMediaDetails(item: TmdbCatalogEntity) {
+        _state.update {
+            it.copy(
+                selectedImdbRating = item.imdbRating,
+                selectedTrailerUrl = null,
+                selectedProvidersAr = emptyList(),
+                isLoadingDetails = true
+            )
+        }
         viewModelScope.launch {
-            val rating = runCatching { catalogRepository.fetchImdbRating(item) }.getOrNull()
-            if (!rating.isNullOrBlank()) {
-                _state.update { it.copy(selectedImdbRating = rating) }
+            val rating = if (item.imdbRating.isNullOrBlank()) {
+                runCatching { catalogRepository.fetchImdbRating(item) }.getOrNull()
+            } else item.imdbRating
+            val trailer = runCatching { catalogRepository.fetchTrailerUrl(item) }.getOrNull()
+            val providers = runCatching { catalogRepository.fetchWatchProvidersAr(item)?.flatrate.orEmpty() }.getOrDefault(emptyList())
+            _state.update {
+                it.copy(
+                    selectedImdbRating = rating ?: it.selectedImdbRating,
+                    selectedTrailerUrl = trailer,
+                    selectedProvidersAr = providers,
+                    isLoadingDetails = false
+                )
             }
         }
     }
 
-    fun clearSelectedImdbRating() {
-        _state.update { it.copy(selectedImdbRating = null) }
+    fun clearSelectedMediaDetails() {
+        _state.update {
+            it.copy(
+                selectedImdbRating = null,
+                selectedTrailerUrl = null,
+                selectedProvidersAr = emptyList(),
+                isLoadingDetails = false
+            )
+        }
     }
 
     fun refreshCatalog(forceRefresh: Boolean = true) {
