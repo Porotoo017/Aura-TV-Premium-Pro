@@ -477,7 +477,7 @@ private fun GlobalSearchResultsView(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
-                    text = "Películas y series para "$query" (${titles.size})",
+                    text = "Películas y series para '$query' (${titles.size})",
                     color = VisionColors.TextPrimary,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold
@@ -501,7 +501,7 @@ private fun GlobalSearchResultsView(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = if (channels.isEmpty()) "No encontramos resultados para "$query"." else "Sin películas ni series con ese título.",
+                        text = if (channels.isEmpty()) "No encontramos resultados para '$query'." else "Sin películas ni series con ese título.",
                         color = VisionColors.TextSecondary,
                         fontSize = 13.sp
                     )
