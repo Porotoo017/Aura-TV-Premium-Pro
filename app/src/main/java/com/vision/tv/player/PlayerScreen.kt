@@ -142,11 +142,11 @@ fun PlayerScreen(
     }
 
     if (!isArchiveVod && mode == ActivePlaybackMode.YOUTUBE && !effectiveYoutubeUrl.isNullOrBlank()) {
-        LaunchedEffect(youtubeUrl) {
+        LaunchedEffect(effectiveYoutubeUrl) {
             viewModel.stop()
         }
         YouTubePlayerView(
-            url = youtubeUrl,
+            url = effectiveYoutubeUrl,
             channelTitle = channelTitle,
             channelGroup = if (channelGroup.isNotBlank()) "$channelGroup · YouTube en Vivo" else "YouTube en Vivo",
             canZap = canZap,
