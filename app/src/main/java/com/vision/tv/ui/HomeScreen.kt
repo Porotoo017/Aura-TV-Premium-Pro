@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.itemsIndexed
@@ -35,7 +36,6 @@ import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Newspaper
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
@@ -56,6 +56,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -106,31 +107,34 @@ fun HomeScreen(
         AuraSection.entries.firstOrNull { it.name == state.activeSectionName } ?: AuraSection.HOME
     }
     val query = state.searchQuery.trim()
+    val isGlobalSearchActive = query.length >= 2
     var selectedMedia by remember { mutableStateOf<TmdbCatalogEntity?>(null) }
 
-    val filteredChannels = remember(state.channels, activeSection, state.favoriteIds, query) {
-        val base = when (activeSection) {
-            AuraSection.HOME, AuraSection.LIVE -> state.channels
-            AuraSection.NEWS -> state.channels.filter { it.matchesCategory("news", "noticia") }
-            AuraSection.SPORTS -> state.channels.filter { it.matchesCategory("sport", "deporte") }
-            AuraSection.FAVORITES -> state.channels.filter { state.favoriteIds.contains(it.id) }
-            AuraSection.MOVIES -> state.channels.filter { it.matchesCategory("movie", "cine", "película", "pelicula") }
-            AuraSection.SERIES -> state.channels.filter { it.matchesCategory("series", "entertainment", "novela", "comedy") }
-        }
-        if (query.isBlank()) base else base.filter {
+    val matchingChannels = remember(state.channels, query) {
+        if (query.isBlank()) state.channels else state.channels.filter {
             it.name.contains(query, ignoreCase = true) || it.group.orEmpty().contains(query, ignoreCase = true)
         }
     }
 
-    val filteredMovies = remember(state.movies, query) {
-        if (query.isBlank()) state.movies else state.movies.filter {
-            it.title.contains(query, ignoreCase = true) || it.overview.contains(query, ignoreCase = true)
+    val sectionChannels = remember(matchingChannels, activeSection, state.favoriteIds) {
+        when (activeSection) {
+            AuraSection.HOME, AuraSection.LIVE -> matchingChannels
+            AuraSection.NEWS -> matchingChannels.filter { it.matchesCategory("news", "noticia") }
+            AuraSection.SPORTS -> matchingChannels.filter { it.matchesCategory("sport", "deporte") }
+            AuraSection.FAVORITES -> matchingChannels.filter { state.favoriteIds.contains(it.id) }
+            AuraSection.MOVIES -> matchingChannels.filter { it.matchesCategory("movie", "cine", "película", "pelicula") }
+            AuraSection.SERIES -> matchingChannels.filter { it.matchesCategory("series", "entertainment", "novela", "comedy") }
         }
     }
 
-    val filteredSeries = remember(state.series, query) {
-        if (query.isBlank()) state.series else state.series.filter {
-            it.title.contains(query, ignoreCase = true) || it.overview.contains(query, ignoreCase = true)
+    val combinedSearchTitles = remember(state.searchResults, state.movies, state.series, query) {
+        if (!isGlobalSearchActive) {
+            emptyList()
+        } else {
+            val localMatches = (state.movies + state.series).filter {
+                it.title.contains(query, ignoreCase = true) || it.overview.contains(query, ignoreCase = true)
+            }
+            (state.searchResults + localMatches).distinctBy { "${it.mediaType}_${it.id}" }
         }
     }
 
@@ -139,7 +143,7 @@ fun HomeScreen(
             .fillMaxSize()
             .background(VisionColors.Background)
     ) {
-        // Header compacto compatible con celular y TV
+        // Header compacto
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -172,7 +176,7 @@ fun HomeScreen(
                         letterSpacing = 1.2.sp
                     )
                     Text(
-                        text = "${state.channels.size} canales · ${state.movies.size + state.series.size} títulos",
+                        text = "${state.channels.size} canales · ${state.movies.size} pelis · ${state.series.size} series",
                         color = VisionColors.TextSecondary,
                         fontSize = 11.sp
                     )
@@ -205,13 +209,13 @@ fun HomeScreen(
             }
         }
 
-        // Buscador ancho completo adaptable
+        // Buscador global en vivo (TODOS los títulos de TMDB + canales AR)
         OutlinedTextField(
             value = state.searchQuery,
             onValueChange = { viewModel.updateSearchQuery(it) },
             placeholder = {
                 Text(
-                    "Buscar canales, películas o series...",
+                    "Buscar cualquier película, serie o canal...",
                     color = VisionColors.TextSecondary,
                     fontSize = 13.sp,
                     maxLines = 1,
@@ -219,13 +223,25 @@ fun HomeScreen(
                 )
             },
             leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = VisionColors.Gold) },
-            trailingIcon = if (state.searchQuery.isNotEmpty()) {
-                {
-                    IconButton(onClick = { viewModel.updateSearchQuery("") }) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Limpiar", tint = VisionColors.TextSecondary)
+            trailingIcon = when {
+                state.isSearching -> {
+                    {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = VisionColors.Gold
+                        )
                     }
                 }
-            } else null,
+                state.searchQuery.isNotEmpty() -> {
+                    {
+                        IconButton(onClick = { viewModel.updateSearchQuery("") }) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Limpiar", tint = VisionColors.TextSecondary)
+                        }
+                    }
+                }
+                else -> null
+            },
             singleLine = true,
             modifier = Modifier
                 .fillMaxWidth()
@@ -243,17 +259,20 @@ fun HomeScreen(
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        // Pestañas horizontales (perfectas en celular y TV)
+        // Pestañas horizontales
         LazyRow(
             modifier = Modifier.fillMaxWidth(),
             contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             items(AuraSection.entries) { section ->
-                val selected = activeSection == section
+                val selected = !isGlobalSearchActive && activeSection == section
                 FilterChip(
                     selected = selected,
-                    onClick = { viewModel.selectSection(section.name) },
+                    onClick = {
+                        viewModel.updateSearchQuery("")
+                        viewModel.selectSection(section.name)
+                    },
                     label = {
                         Text(
                             text = section.label,
@@ -289,24 +308,37 @@ fun HomeScreen(
 
         // Contenido principal
         when {
+            isGlobalSearchActive -> {
+                GlobalSearchResultsView(
+                    query = query,
+                    isSearching = state.isSearching,
+                    channels = matchingChannels,
+                    titles = combinedSearchTitles,
+                    favoriteIds = state.favoriteIds,
+                    onChannelPlay = { idx -> onChannelClick(matchingChannels, idx) },
+                    onToggleFavorite = { viewModel.toggleFavorite(it) },
+                    onSelectMedia = { selectedMedia = it }
+                )
+            }
+
             state.isLoading && state.channels.isEmpty() && state.movies.isEmpty() -> {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         CircularProgressIndicator(color = VisionColors.Gold)
                         Spacer(modifier = Modifier.height(12.dp))
-                        Text("Cargando canales y estrenos...", color = VisionColors.TextSecondary, fontSize = 14.sp)
+                        Text("Cargando canales, películas y series...", color = VisionColors.TextSecondary, fontSize = 14.sp)
                     }
                 }
             }
 
             activeSection == AuraSection.HOME -> {
                 HomeOverviewContent(
-                    channels = filteredChannels,
-                    movies = filteredMovies,
-                    series = filteredSeries,
+                    channels = sectionChannels,
+                    movies = state.movies,
+                    series = state.series,
                     favoriteIds = state.favoriteIds,
                     error = state.error,
-                    onChannelPlay = { idx -> onChannelClick(filteredChannels, idx) },
+                    onChannelPlay = { idx -> onChannelClick(sectionChannels, idx) },
                     onToggleFavorite = { viewModel.toggleFavorite(it) },
                     onSelectMedia = { selectedMedia = it },
                     onSeeAllChannels = { viewModel.selectSection(AuraSection.LIVE.name) },
@@ -317,29 +349,41 @@ fun HomeScreen(
             }
 
             activeSection == AuraSection.MOVIES -> {
-                if (filteredMovies.isEmpty()) {
+                if (state.movies.isEmpty()) {
                     EmptySectionState(
                         message = "Aún no hay películas cargadas. Verificá tu conexión y tocá Actualizar.",
                         onRetry = { viewModel.refreshCatalog(forceRefresh = true) }
                     )
                 } else {
-                    TmdbGridSection(items = filteredMovies, onSelect = { selectedMedia = it })
+                    TmdbGridSection(
+                        headerText = "Películas · ${state.movies.size} títulos",
+                        items = state.movies,
+                        isLoadingMore = state.isLoadingMoreMovies,
+                        onLoadMore = { viewModel.loadMoreMovies() },
+                        onSelect = { selectedMedia = it }
+                    )
                 }
             }
 
             activeSection == AuraSection.SERIES -> {
-                if (filteredSeries.isEmpty()) {
+                if (state.series.isEmpty()) {
                     EmptySectionState(
                         message = "Aún no hay series cargadas. Verificá tu conexión y tocá Actualizar.",
                         onRetry = { viewModel.refreshCatalog(forceRefresh = true) }
                     )
                 } else {
-                    TmdbGridSection(items = filteredSeries, onSelect = { selectedMedia = it })
+                    TmdbGridSection(
+                        headerText = "Series · ${state.series.size} títulos",
+                        items = state.series,
+                        isLoadingMore = state.isLoadingMoreSeries,
+                        onLoadMore = { viewModel.loadMoreSeries() },
+                        onSelect = { selectedMedia = it }
+                    )
                 }
             }
 
             else -> {
-                if (filteredChannels.isEmpty()) {
+                if (sectionChannels.isEmpty()) {
                     EmptySectionState(
                         message = if (activeSection == AuraSection.FAVORITES) {
                             "Todavía no agregaste canales favoritos."
@@ -356,11 +400,11 @@ fun HomeScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                         modifier = Modifier.fillMaxSize()
                     ) {
-                        itemsIndexed(filteredChannels) { index, channel ->
+                        itemsIndexed(sectionChannels) { index, channel ->
                             ChannelCard(
                                 channel = channel,
                                 isFavorite = state.favoriteIds.contains(channel.id),
-                                onClick = { onChannelClick(filteredChannels, index) },
+                                onClick = { onChannelClick(sectionChannels, index) },
                                 onToggleFavorite = { viewModel.toggleFavorite(channel.id) }
                             )
                         }
@@ -371,10 +415,103 @@ fun HomeScreen(
     }
 
     selectedMedia?.let { item ->
+        LaunchedEffect(item.id, item.mediaType) {
+            viewModel.loadImdbRating(item)
+        }
         MediaDetailsDialog(
             item = item,
-            onDismiss = { selectedMedia = null }
+            imdbRating = state.selectedImdbRating ?: item.imdbRating,
+            onDismiss = {
+                selectedMedia = null
+                viewModel.clearSelectedImdbRating()
+            }
         )
+    }
+}
+
+@Composable
+private fun GlobalSearchResultsView(
+    query: String,
+    isSearching: Boolean,
+    channels: List<Channel>,
+    titles: List<TmdbCatalogEntity>,
+    favoriteIds: Set<String>,
+    onChannelPlay: (Int) -> Unit,
+    onToggleFavorite: (String) -> Unit,
+    onSelectMedia: (TmdbCatalogEntity) -> Unit
+) {
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(minSize = 122.dp),
+        contentPadding = PaddingValues(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+        modifier = Modifier.fillMaxSize()
+    ) {
+        if (channels.isNotEmpty()) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Text(
+                    text = "Canales en vivo (${channels.size})",
+                    color = VisionColors.TextPrimary,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    itemsIndexed(channels.take(20)) { idx, ch ->
+                        ChannelCard(
+                            channel = ch,
+                            isFavorite = favoriteIds.contains(ch.id),
+                            onClick = { onChannelPlay(idx) },
+                            onToggleFavorite = { onToggleFavorite(ch.id) },
+                            modifier = Modifier.width(150.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = "Películas y series para "$query" (${titles.size})",
+                    color = VisionColors.TextPrimary,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                if (isSearching) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(14.dp),
+                        strokeWidth = 2.dp,
+                        color = VisionColors.Gold
+                    )
+                }
+            }
+        }
+
+        if (titles.isEmpty() && !isSearching) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 32.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = if (channels.isEmpty()) "No encontramos resultados para "$query"." else "Sin películas ni series con ese título.",
+                        color = VisionColors.TextSecondary,
+                        fontSize = 13.sp
+                    )
+                }
+            }
+        } else {
+            items(titles) { media ->
+                MediaPosterCard(item = media, onClick = { onSelectMedia(media) })
+            }
+        }
     }
 }
 
@@ -399,12 +536,9 @@ private fun HomeOverviewContent(
         verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
         if (error != null && channels.isEmpty() && movies.isEmpty()) {
-            item {
-                EmptySectionState(message = error, onRetry = onRetry)
-            }
+            item { EmptySectionState(message = error, onRetry = onRetry) }
         }
 
-        // Hero destacado real (TMDB backdrop)
         val heroItem = movies.firstOrNull { !it.backdropUrl.isNullOrBlank() }
             ?: series.firstOrNull { !it.backdropUrl.isNullOrBlank() }
         if (heroItem != null) {
@@ -467,14 +601,13 @@ private fun HomeOverviewContent(
                                 )
                             }
                             Spacer(modifier = Modifier.height(6.dp))
-                            RatingBadgeRow(heroItem)
+                            RatingBadgeRow(heroItem, heroItem.imdbRating)
                         }
                     }
                 }
             }
         }
 
-        // Canales en vivo de Argentina (1 toque para reproducir)
         if (channels.isNotEmpty()) {
             item {
                 SectionHeader(
@@ -501,11 +634,10 @@ private fun HomeOverviewContent(
             }
         }
 
-        // Películas reales (TMDB + IMDb OMDb)
         if (movies.isNotEmpty()) {
             item {
                 SectionHeader(
-                    title = "Películas Populares",
+                    title = "Películas (${movies.size})",
                     actionLabel = "Ver todas",
                     onAction = onSeeAllMovies
                 )
@@ -515,7 +647,7 @@ private fun HomeOverviewContent(
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    items(movies) { movie ->
+                    items(movies.take(30)) { movie ->
                         MediaPosterCard(
                             item = movie,
                             onClick = { onSelectMedia(movie) },
@@ -526,11 +658,10 @@ private fun HomeOverviewContent(
             }
         }
 
-        // Series reales (TMDB + IMDb OMDb)
         if (series.isNotEmpty()) {
             item {
                 SectionHeader(
-                    title = "Series Destacadas",
+                    title = "Series (${series.size})",
                     actionLabel = "Ver todas",
                     onAction = onSeeAllSeries
                 )
@@ -540,7 +671,7 @@ private fun HomeOverviewContent(
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    items(series) { show ->
+                    items(series.take(30)) { show ->
                         MediaPosterCard(
                             item = show,
                             onClick = { onSelectMedia(show) },
@@ -678,16 +809,58 @@ private fun ChannelCard(
 }
 
 @Composable
-private fun TmdbGridSection(items: List<TmdbCatalogEntity>, onSelect: (TmdbCatalogEntity) -> Unit) {
+private fun TmdbGridSection(
+    headerText: String,
+    items: List<TmdbCatalogEntity>,
+    isLoadingMore: Boolean,
+    onLoadMore: () -> Unit,
+    onSelect: (TmdbCatalogEntity) -> Unit
+) {
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = 124.dp),
+        columns = GridCells.Adaptive(minSize = 122.dp),
         contentPadding = PaddingValues(16.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
         modifier = Modifier.fillMaxSize()
     ) {
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            Text(
+                text = headerText,
+                color = VisionColors.TextPrimary,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
         items(items) { media ->
             MediaPosterCard(item = media, onClick = { onSelect(media) })
+        }
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 12.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Button(
+                    onClick = onLoadMore,
+                    enabled = !isLoadingMore,
+                    colors = ButtonDefaults.buttonColors(containerColor = VisionColors.SurfaceElevated),
+                    border = BorderStroke(1.dp, VisionColors.Gold.copy(alpha = 0.6f)),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    if (isLoadingMore) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                            color = VisionColors.Gold
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Cargando más...", color = VisionColors.Gold, fontSize = 13.sp)
+                    } else {
+                        Text("Cargar más títulos", color = VisionColors.Gold, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
         }
     }
 }
@@ -720,7 +893,7 @@ private fun MediaPosterCard(
                     )
                 } else {
                     Icon(
-                        imageVector = Icons.Rounded.Movie,
+                        imageVector = if (item.mediaType == "tv") Icons.Rounded.Tv else Icons.Rounded.Movie,
                         contentDescription = null,
                         tint = VisionColors.TextSecondary,
                         modifier = Modifier.align(Alignment.Center).size(32.dp)
@@ -746,6 +919,19 @@ private fun MediaPosterCard(
                             )
                         }
                     }
+                }
+                Surface(
+                    color = if (item.mediaType == "tv") VisionColors.Primary.copy(alpha = 0.88f) else Color.Black.copy(alpha = 0.72f),
+                    shape = RoundedCornerShape(6.dp),
+                    modifier = Modifier.align(Alignment.TopStart).padding(6.dp)
+                ) {
+                    Text(
+                        text = if (item.mediaType == "tv") "SERIE" else "PELI",
+                        color = Color.White,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+                    )
                 }
             }
             Column(modifier = Modifier.padding(8.dp)) {
@@ -774,7 +960,7 @@ private fun MediaPosterCard(
 }
 
 @Composable
-private fun RatingBadgeRow(item: TmdbCatalogEntity) {
+private fun RatingBadgeRow(item: TmdbCatalogEntity, imdbRating: String?) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         if (item.voteAverage > 0.0) {
             Text(
@@ -784,9 +970,9 @@ private fun RatingBadgeRow(item: TmdbCatalogEntity) {
                 fontWeight = FontWeight.Bold
             )
         }
-        if (!item.imdbRating.isNullOrBlank()) {
+        if (!imdbRating.isNullOrBlank()) {
             Text(
-                text = "IMDb ${item.imdbRating}",
+                text = "IMDb $imdbRating",
                 color = Color.White,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold
@@ -796,11 +982,20 @@ private fun RatingBadgeRow(item: TmdbCatalogEntity) {
         if (!year.isNullOrBlank()) {
             Text(text = year, color = Color.LightGray, fontSize = 11.sp)
         }
+        Text(
+            text = if (item.mediaType == "tv") "Serie" else "Película",
+            color = VisionColors.TextSecondary,
+            fontSize = 11.sp
+        )
     }
 }
 
 @Composable
-private fun MediaDetailsDialog(item: TmdbCatalogEntity, onDismiss: () -> Unit) {
+private fun MediaDetailsDialog(
+    item: TmdbCatalogEntity,
+    imdbRating: String?,
+    onDismiss: () -> Unit
+) {
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -816,7 +1011,7 @@ private fun MediaDetailsDialog(item: TmdbCatalogEntity, onDismiss: () -> Unit) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(200.dp)
+                        .height(210.dp)
                         .background(VisionColors.SurfaceElevated)
                 ) {
                     AsyncImage(
@@ -854,7 +1049,7 @@ private fun MediaDetailsDialog(item: TmdbCatalogEntity, onDismiss: () -> Unit) {
                         fontWeight = FontWeight.Bold
                     )
                     Spacer(modifier = Modifier.height(6.dp))
-                    RatingBadgeRow(item)
+                    RatingBadgeRow(item, imdbRating)
                     Spacer(modifier = Modifier.height(12.dp))
                     Text(
                         text = item.overview.ifBlank { "Sin sinopsis disponible en español." },
@@ -864,7 +1059,7 @@ private fun MediaDetailsDialog(item: TmdbCatalogEntity, onDismiss: () -> Unit) {
                     )
                     Spacer(modifier = Modifier.height(16.dp))
                     Text(
-                        text = "Disponible en plataformas de streaming en Argentina (catálogo oficial TMDB / OMDb).",
+                        text = "Catálogo oficial TMDB / IMDb (OMDb).",
                         color = VisionColors.TextSecondary,
                         fontSize = 11.sp
                     )

@@ -11,6 +11,9 @@ import com.vision.tv.data.remote.TmdbApi
 import com.vision.tv.data.remote.TmdbItem
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.withContext
@@ -41,7 +44,7 @@ class CatalogRepository @Inject constructor(
 
     suspend fun syncMovies(
         region: String = TmdbApi.DEFAULT_REGION,
-        page: Int = 1
+        pages: IntRange = 1..INITIAL_PAGES
     ) = withContext(Dispatchers.IO) {
         val apiKey = BuildConfig.TMDB_API_KEY
         if (apiKey.isBlank()) {
@@ -49,22 +52,36 @@ class CatalogRepository @Inject constructor(
             return@withContext
         }
         try {
-            val response = tmdbApi.discoverMovies(
-                apiKey = apiKey,
-                watchRegion = region,
-                page = page
-            )
             val now = System.currentTimeMillis()
-            val entities = response.results
-                .filter { it.displayTitle.isNotBlank() }
-                .mapIndexed { index, item ->
-                    val imdbRating = if (index < OMDB_ENRICH_LIMIT) {
-                        fetchImdbRatingOrNull(item.displayTitle)
-                    } else {
-                        null
+            val items = coroutineScope {
+                val discoverJobs = pages.map { p ->
+                    async {
+                        runCatching { tmdbApi.discoverMovies(apiKey = apiKey, watchRegion = region, page = p).results }
+                            .getOrDefault(emptyList())
                     }
-                    item.toEntity(mediaType = "movie", region = region, updatedAt = now, imdbRating = imdbRating)
                 }
+                val extraJobs = listOf(
+                    async {
+                        runCatching { tmdbApi.getNowPlayingMovies(apiKey = apiKey, region = region, page = 1).results }
+                            .getOrDefault(emptyList())
+                    },
+                    async {
+                        runCatching { tmdbApi.getPopularMovies(apiKey = apiKey, region = region, page = 1).results }
+                            .getOrDefault(emptyList())
+                    },
+                    async {
+                        runCatching { tmdbApi.getTopRatedMovies(apiKey = apiKey, region = region, page = 1).results }
+                            .getOrDefault(emptyList())
+                    }
+                )
+                (discoverJobs + extraJobs).awaitAll().flatten()
+            }
+
+            val entities = items
+                .filter { it.displayTitle.isNotBlank() }
+                .distinctBy { it.id }
+                .map { it.toEntity(mediaType = "movie", region = region, updatedAt = now) }
+
             if (entities.isNotEmpty()) {
                 tmdbCatalogDao.upsertAll(entities)
             }
@@ -75,9 +92,42 @@ class CatalogRepository @Inject constructor(
         }
     }
 
+    suspend fun loadMoreMovies(page: Int, region: String = TmdbApi.DEFAULT_REGION): Int =
+        withContext(Dispatchers.IO) {
+            val apiKey = BuildConfig.TMDB_API_KEY
+            if (apiKey.isBlank()) return@withContext 0
+            try {
+                val now = System.currentTimeMillis()
+                val res = coroutineScope {
+                    val d = async {
+                        runCatching { tmdbApi.discoverMovies(apiKey = apiKey, watchRegion = region, page = page).results }
+                            .getOrDefault(emptyList())
+                    }
+                    val p = async {
+                        runCatching { tmdbApi.getPopularMovies(apiKey = apiKey, region = region, page = page).results }
+                            .getOrDefault(emptyList())
+                    }
+                    d.await() + p.await()
+                }
+                val entities = res
+                    .filter { it.displayTitle.isNotBlank() }
+                    .distinctBy { it.id }
+                    .map { it.toEntity(mediaType = "movie", region = region, updatedAt = now) }
+                if (entities.isNotEmpty()) {
+                    tmdbCatalogDao.upsertAll(entities)
+                }
+                entities.size
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.w(e, "Error cargando página %d de películas", page)
+                0
+            }
+        }
+
     suspend fun syncSeries(
         region: String = TmdbApi.DEFAULT_REGION,
-        page: Int = 1
+        pages: IntRange = 1..INITIAL_PAGES
     ) = withContext(Dispatchers.IO) {
         val apiKey = BuildConfig.TMDB_API_KEY
         if (apiKey.isBlank()) {
@@ -85,22 +135,32 @@ class CatalogRepository @Inject constructor(
             return@withContext
         }
         try {
-            val response = tmdbApi.discoverTv(
-                apiKey = apiKey,
-                watchRegion = region,
-                page = page
-            )
             val now = System.currentTimeMillis()
-            val entities = response.results
-                .filter { it.displayTitle.isNotBlank() }
-                .mapIndexed { index, item ->
-                    val imdbRating = if (index < OMDB_ENRICH_LIMIT) {
-                        fetchImdbRatingOrNull(item.displayTitle)
-                    } else {
-                        null
+            val items = coroutineScope {
+                val discoverJobs = pages.map { p ->
+                    async {
+                        runCatching { tmdbApi.discoverTv(apiKey = apiKey, watchRegion = region, page = p).results }
+                            .getOrDefault(emptyList())
                     }
-                    item.toEntity(mediaType = "tv", region = region, updatedAt = now, imdbRating = imdbRating)
                 }
+                val extraJobs = listOf(
+                    async {
+                        runCatching { tmdbApi.getPopularTv(apiKey = apiKey, page = 1).results }
+                            .getOrDefault(emptyList())
+                    },
+                    async {
+                        runCatching { tmdbApi.getTopRatedTv(apiKey = apiKey, page = 1).results }
+                            .getOrDefault(emptyList())
+                    }
+                )
+                (discoverJobs + extraJobs).awaitAll().flatten()
+            }
+
+            val entities = items
+                .filter { it.displayTitle.isNotBlank() }
+                .distinctBy { it.id }
+                .map { it.toEntity(mediaType = "tv", region = region, updatedAt = now) }
+
             if (entities.isNotEmpty()) {
                 tmdbCatalogDao.upsertAll(entities)
             }
@@ -108,6 +168,109 @@ class CatalogRepository @Inject constructor(
             throw e
         } catch (e: Exception) {
             Timber.e(e, "Error sincronizando series desde TMDB (region=%s)", region)
+        }
+    }
+
+    suspend fun loadMoreSeries(page: Int, region: String = TmdbApi.DEFAULT_REGION): Int =
+        withContext(Dispatchers.IO) {
+            val apiKey = BuildConfig.TMDB_API_KEY
+            if (apiKey.isBlank()) return@withContext 0
+            try {
+                val now = System.currentTimeMillis()
+                val res = coroutineScope {
+                    val d = async {
+                        runCatching { tmdbApi.discoverTv(apiKey = apiKey, watchRegion = region, page = page).results }
+                            .getOrDefault(emptyList())
+                    }
+                    val p = async {
+                        runCatching { tmdbApi.getPopularTv(apiKey = apiKey, page = page).results }
+                            .getOrDefault(emptyList())
+                    }
+                    d.await() + p.await()
+                }
+                val entities = res
+                    .filter { it.displayTitle.isNotBlank() }
+                    .distinctBy { it.id }
+                    .map { it.toEntity(mediaType = "tv", region = region, updatedAt = now) }
+                if (entities.isNotEmpty()) {
+                    tmdbCatalogDao.upsertAll(entities)
+                }
+                entities.size
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.w(e, "Error cargando página %d de series", page)
+                0
+            }
+        }
+
+    /**
+     * Búsqueda global en TODO TMDB (películas y series reales, páginas 1 y 2).
+     * Excluye personas y guarda resultados en Room para que queden disponibles offline.
+     */
+    suspend fun searchAll(query: String, region: String = TmdbApi.DEFAULT_REGION): List<TmdbCatalogEntity> =
+        withContext(Dispatchers.IO) {
+            val clean = query.trim()
+            val apiKey = BuildConfig.TMDB_API_KEY
+            if (clean.length < 2 || apiKey.isBlank()) return@withContext emptyList()
+            try {
+                val now = System.currentTimeMillis()
+                val rawItems = coroutineScope {
+                    (1..2).map { page ->
+                        async {
+                            runCatching {
+                                tmdbApi.searchMulti(
+                                    apiKey = apiKey,
+                                    query = clean,
+                                    page = page
+                                ).results
+                            }.getOrDefault(emptyList())
+                        }
+                    }.awaitAll().flatten()
+                }
+
+                val entities = rawItems
+                    .filter { (it.mediaType == "movie" || it.mediaType == "tv") && it.displayTitle.isNotBlank() }
+                    .distinctBy { "${it.mediaType}_${it.id}" }
+                    .map { item ->
+                        item.toEntity(
+                            mediaType = item.mediaType ?: "movie",
+                            region = region,
+                            updatedAt = now
+                        )
+                    }
+
+                if (entities.isNotEmpty()) {
+                    tmdbCatalogDao.upsertAll(entities)
+                }
+                entities
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.w(e, "Error buscando %s en TMDB", clean)
+                emptyList()
+            }
+        }
+
+    /**
+     * Enriquece el rating IMDb en vivo desde OMDb al abrir el detalle de un título.
+     */
+    suspend fun fetchImdbRating(item: TmdbCatalogEntity): String? = withContext(Dispatchers.IO) {
+        if (!item.imdbRating.isNullOrBlank()) return@withContext item.imdbRating
+        val omdbKey = BuildConfig.OMDB_API_KEY
+        if (omdbKey.isBlank() || item.title.isBlank()) return@withContext null
+        try {
+            val res = omdbApi.getMovie(key = omdbKey, title = item.title)
+            val rating = if (res.isSuccess) res.imdbRating?.takeUnless { it == "N/A" } else null
+            if (!rating.isNullOrBlank()) {
+                tmdbCatalogDao.upsertAll(listOf(item.copy(imdbRating = rating)))
+            }
+            rating
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Timber.w(e, "No se pudo consultar OMDb para %s", item.title)
+            null
         }
     }
 
@@ -156,25 +319,10 @@ class CatalogRepository @Inject constructor(
         }
     }
 
-    private suspend fun fetchImdbRatingOrNull(title: String): String? {
-        val omdbKey = BuildConfig.OMDB_API_KEY
-        if (omdbKey.isBlank() || title.isBlank()) return null
-        return try {
-            val res = omdbApi.getMovie(key = omdbKey, title = title)
-            if (res.isSuccess) res.imdbRating?.takeUnless { it == "N/A" } else null
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Timber.w(e, "No se pudo consultar OMDb para '%s'", title)
-            null
-        }
-    }
-
     private fun TmdbItem.toEntity(
         mediaType: String,
         region: String,
-        updatedAt: Long,
-        imdbRating: String?
+        updatedAt: Long
     ): TmdbCatalogEntity = TmdbCatalogEntity(
         id = id,
         mediaType = mediaType,
@@ -184,13 +332,13 @@ class CatalogRepository @Inject constructor(
         backdropUrl = fullBackdropUrl,
         voteAverage = voteAverage ?: 0.0,
         releaseDate = displayDate,
-        imdbRating = imdbRating,
+        imdbRating = null,
         region = region,
         updatedAt = updatedAt
     )
 
     companion object {
-        private const val OMDB_ENRICH_LIMIT = 10
+        private const val INITIAL_PAGES = 5
         private val BLOCKED_DOMAINS = listOf(
             "telefe-live.com",
             "tn-live.com",

@@ -28,6 +28,53 @@ interface TmdbApi {
         @Query("page") page: Int = 1
     ): TmdbResponse
 
+    @GET("/3/movie/popular")
+    suspend fun getPopularMovies(
+        @Query("api_key") apiKey: String,
+        @Query("language") language: String = DEFAULT_LANGUAGE,
+        @Query("region") region: String = DEFAULT_REGION,
+        @Query("page") page: Int = 1
+    ): TmdbResponse
+
+    @GET("/3/movie/now_playing")
+    suspend fun getNowPlayingMovies(
+        @Query("api_key") apiKey: String,
+        @Query("language") language: String = DEFAULT_LANGUAGE,
+        @Query("region") region: String = DEFAULT_REGION,
+        @Query("page") page: Int = 1
+    ): TmdbResponse
+
+    @GET("/3/movie/top_rated")
+    suspend fun getTopRatedMovies(
+        @Query("api_key") apiKey: String,
+        @Query("language") language: String = DEFAULT_LANGUAGE,
+        @Query("region") region: String = DEFAULT_REGION,
+        @Query("page") page: Int = 1
+    ): TmdbResponse
+
+    @GET("/3/tv/popular")
+    suspend fun getPopularTv(
+        @Query("api_key") apiKey: String,
+        @Query("language") language: String = DEFAULT_LANGUAGE,
+        @Query("page") page: Int = 1
+    ): TmdbResponse
+
+    @GET("/3/tv/top_rated")
+    suspend fun getTopRatedTv(
+        @Query("api_key") apiKey: String,
+        @Query("language") language: String = DEFAULT_LANGUAGE,
+        @Query("page") page: Int = 1
+    ): TmdbResponse
+
+    @GET("/3/search/multi")
+    suspend fun searchMulti(
+        @Query("api_key") apiKey: String,
+        @Query("query") query: String,
+        @Query("language") language: String = DEFAULT_LANGUAGE,
+        @Query("include_adult") includeAdult: Boolean = false,
+        @Query("page") page: Int = 1
+    ): TmdbResponse
+
     @GET("/3/movie/{movie_id}/watch/providers")
     suspend fun getMovieProviders(
         @Path("movie_id") movieId: Long,

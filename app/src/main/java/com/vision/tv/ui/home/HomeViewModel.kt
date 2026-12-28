@@ -8,6 +8,8 @@ import com.vision.tv.data.SourcesRepository
 import com.vision.tv.data.model.Channel
 import com.vision.tv.data.model.TmdbCatalogEntity
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -20,10 +22,15 @@ import javax.inject.Inject
 data class HomeUiState(
     val isLoading: Boolean = true,
     val isPreloading: Boolean = false,
+    val isSearching: Boolean = false,
+    val isLoadingMoreMovies: Boolean = false,
+    val isLoadingMoreSeries: Boolean = false,
     val error: String? = null,
     val channels: List<Channel> = emptyList(),
     val movies: List<TmdbCatalogEntity> = emptyList(),
     val series: List<TmdbCatalogEntity> = emptyList(),
+    val searchResults: List<TmdbCatalogEntity> = emptyList(),
+    val selectedImdbRating: String? = null,
     val favoriteIds: Set<String> = emptySet(),
     val activeSectionName: String = "HOME",
     val searchQuery: String = ""
@@ -39,8 +46,11 @@ class HomeViewModel @Inject constructor(
     private val _state = MutableStateFlow(HomeUiState())
     val state: StateFlow<HomeUiState> = _state.asStateFlow()
 
+    private var searchJob: Job? = null
+    private var moviesPage = 5
+    private var seriesPage = 5
+
     init {
-        // 1. Observar canales en vivo desde Room (poblado por sources.json remoto/local)
         viewModelScope.launch {
             repository.getChannels()
                 .catch { err ->
@@ -58,7 +68,6 @@ class HomeViewModel @Inject constructor(
                 }
         }
 
-        // 2. Observar películas reales desde TMDB + OMDb (Room cache + onStart sync)
         viewModelScope.launch {
             catalogRepository.getMovies("AR")
                 .catch { err -> Timber.w(err, "Error cargando películas TMDB") }
@@ -72,7 +81,6 @@ class HomeViewModel @Inject constructor(
                 }
         }
 
-        // 3. Observar series reales desde TMDB + OMDb
         viewModelScope.launch {
             catalogRepository.getSeries("AR")
                 .catch { err -> Timber.w(err, "Error cargando series TMDB") }
@@ -81,7 +89,6 @@ class HomeViewModel @Inject constructor(
                 }
         }
 
-        // 4. Observar favoritos
         viewModelScope.launch {
             repository.getFavoriteIds()
                 .catch { }
@@ -90,35 +97,91 @@ class HomeViewModel @Inject constructor(
                 }
         }
 
-        // 5. Sincronizar canales reales desde sources.json (caché 1h + fallback APK)
         refreshCatalog(forceRefresh = false)
     }
 
     fun selectSection(sectionName: String) {
-        _state.update { it.copy(activeSectionName = sectionName, searchQuery = "") }
+        _state.update { it.copy(activeSectionName = sectionName) }
     }
 
     fun updateSearchQuery(query: String) {
         _state.update { it.copy(searchQuery = query) }
+        searchJob?.cancel()
+        val trimmed = query.trim()
+        if (trimmed.length < 2) {
+            _state.update { it.copy(isSearching = false, searchResults = emptyList()) }
+            return
+        }
+        _state.update { it.copy(isSearching = true) }
+        searchJob = viewModelScope.launch {
+            delay(350)
+            val remoteResults = runCatching { catalogRepository.searchAll(trimmed) }
+                .getOrDefault(emptyList())
+            if (_state.value.searchQuery.trim() == trimmed) {
+                _state.update {
+                    it.copy(
+                        isSearching = false,
+                        searchResults = remoteResults
+                    )
+                }
+            }
+        }
+    }
+
+    fun loadMoreMovies() {
+        if (_state.value.isLoadingMoreMovies) return
+        val nextPage = moviesPage + 1
+        _state.update { it.copy(isLoadingMoreMovies = true) }
+        viewModelScope.launch {
+            val added = runCatching { catalogRepository.loadMoreMovies(nextPage) }.getOrDefault(0)
+            if (added > 0) moviesPage = nextPage
+            _state.update { it.copy(isLoadingMoreMovies = false) }
+        }
+    }
+
+    fun loadMoreSeries() {
+        if (_state.value.isLoadingMoreSeries) return
+        val nextPage = seriesPage + 1
+        _state.update { it.copy(isLoadingMoreSeries = true) }
+        viewModelScope.launch {
+            val added = runCatching { catalogRepository.loadMoreSeries(nextPage) }.getOrDefault(0)
+            if (added > 0) seriesPage = nextPage
+            _state.update { it.copy(isLoadingMoreSeries = false) }
+        }
+    }
+
+    fun loadImdbRating(item: TmdbCatalogEntity) {
+        _state.update { it.copy(selectedImdbRating = item.imdbRating) }
+        if (!item.imdbRating.isNullOrBlank()) return
+        viewModelScope.launch {
+            val rating = runCatching { catalogRepository.fetchImdbRating(item) }.getOrNull()
+            if (!rating.isNullOrBlank()) {
+                _state.update { it.copy(selectedImdbRating = rating) }
+            }
+        }
+    }
+
+    fun clearSelectedImdbRating() {
+        _state.update { it.copy(selectedImdbRating = null) }
     }
 
     fun refreshCatalog(forceRefresh: Boolean = true) {
         if (_state.value.isPreloading) return
         _state.update { it.copy(isPreloading = true, error = null) }
         viewModelScope.launch {
-            // Cargar sources.json (GitHub Raw -> caché 1h -> asset local del APK)
             val syncRes = runCatching { sourcesRepository.syncIntoDatabase(forceRefresh = forceRefresh) }
                 .getOrElse { Result.failure(it) }
 
             val loadedCount = syncRes.getOrDefault(0)
             if (loadedCount == 0 && _state.value.channels.isEmpty()) {
-                // Fallback directo a la API en vivo de iptv-org si sources.json vino vacío
                 runCatching { catalogRepository.syncLiveChannels("AR") }
             }
 
             if (forceRefresh) {
-                runCatching { catalogRepository.syncMovies("AR") }
-                runCatching { catalogRepository.syncSeries("AR") }
+                moviesPage = 5
+                seriesPage = 5
+                runCatching { catalogRepository.syncMovies("AR", pages = 1..5) }
+                runCatching { catalogRepository.syncSeries("AR", pages = 1..5) }
             }
 
             _state.update { current ->
