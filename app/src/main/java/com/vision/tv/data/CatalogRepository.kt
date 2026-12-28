@@ -411,7 +411,8 @@ class CatalogRepository @Inject constructor(
         }
     }
 
-    private fun parseYouTubeFeed(feedUrl: String, category: String): List<Channel> = try {
+    private fun parseYouTubeFeed(feedUrl: String, category: String): List<Channel> {
+        return try {
         val req = Request.Builder().url(feedUrl).build()
         val xml = okHttpClient.newCall(req).execute().use { resp ->
             if (resp.isSuccessful) resp.body?.string().orEmpty() else ""
@@ -441,9 +442,10 @@ class CatalogRepository @Inject constructor(
                 sourceType = "youtube"
             )
         }.toList()
-    } catch (e: Exception) {
-        Timber.w(e, "Feed gratis no disponible: %s", feedUrl)
-        emptyList()
+        } catch (e: Exception) {
+            Timber.w(e, "Feed gratis no disponible: %s", feedUrl)
+            emptyList()
+        }
     }
 
     companion object {
