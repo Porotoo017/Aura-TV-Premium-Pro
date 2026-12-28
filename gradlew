@@ -1,3 +1,3 @@
 #!/usr/bin/env sh
-
-# ... (este archivo ya existe, solo necesito añadir permisos vía git)
+chmod +x gradlew
+exec ./gradlew "$@"
