@@ -392,7 +392,7 @@ fun HomeScreen(
                                         interactionSource = interactionSource,
                                         indication = null
                                     ) {
-                                        viewModel.setActiveSection(section.name)
+                                        viewModel.selectSection(section.name)
                                     },
                                 contentAlignment = Alignment.Center
                             ) {
@@ -424,7 +424,7 @@ fun HomeScreen(
                         modifier = Modifier
                             .size(48.dp)
                             .clip(CircleShape)
-                            .background(VisionColors.SurfaceLight)
+                            .background(VisionColors.SurfaceElevated)
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Settings,
@@ -447,8 +447,8 @@ fun HomeScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 24.dp, vertical = 16.dp),
-                    horizontalAlignment = Alignment.CenterVertically,
-                    verticalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column {
                         Text(
@@ -465,17 +465,17 @@ fun HomeScreen(
                     }
 
                     Row(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         OutlinedTextField(
                             value = searchQuery,
-                            onValueChange = { viewModel.setSearchQuery(it) },
+                            onValueChange = { viewModel.updateSearchQuery(it) },
                             placeholder = { Text("Buscar canales, películas...", color = Color.Gray, fontSize = 13.sp) },
                             leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = VisionColors.Accent) },
                             trailingIcon = if (searchQuery.isNotEmpty()) {
                                 {
-                                    IconButton(onClick = { viewModel.setSearchQuery("") }) {
+                                    IconButton(onClick = { viewModel.updateSearchQuery("") }) {
                                         Icon(Icons.Rounded.Close, contentDescription = null, tint = Color.Gray)
                                     }
                                 }
@@ -485,7 +485,7 @@ fun HomeScreen(
                             shape = RoundedCornerShape(12.dp),
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedBorderColor = VisionColors.Accent,
-                                unfocusedBorderColor = VisionColors.SurfaceLight,
+                                unfocusedBorderColor = VisionColors.SurfaceElevated,
                                 focusedContainerColor = VisionColors.Surface,
                                 unfocusedContainerColor = VisionColors.Surface,
                                 focusedTextColor = Color.White,
@@ -575,7 +575,7 @@ fun HomeScreen(
                                     )
                                     Spacer(modifier = Modifier.height(16.dp))
                                     Button(
-                                        onClick = { viewModel.setActiveSection(currentHero.targetSection.name) },
+                                        onClick = { viewModel.selectSection(currentHero.targetSection.name) },
                                         colors = ButtonDefaults.buttonColors(containerColor = VisionColors.Accent),
                                         shape = RoundedCornerShape(12.dp)
                                     ) {
@@ -625,7 +625,7 @@ fun HomeScreen(
                                 }
                             } else {
                                 LazyVerticalGrid(
-                                    columns = GridCells.Adaptive(minWidth = 180.dp),
+                                    columns = GridCells.Adaptive(minSize = 180.dp),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(600.dp),
@@ -655,16 +655,16 @@ fun HomeScreen(
                                             color = VisionColors.Surface,
                                             border = BorderStroke(
                                                 width = if (isFocused) 2.5.dp else 1.dp,
-                                                color = if (isFocused) VisionColors.Accent else VisionColors.SurfaceLight
+                                                color = if (isFocused) VisionColors.Accent else VisionColors.SurfaceElevated
                                             ),
                                             onClick = {
                                                 detailsTarget = Pair(displayedSectionList, index)
                                             }
                                         ) {
                                             Box(modifier = Modifier.fillMaxSize()) {
-                                                if (!channel.logo.isNullOrBlank()) {
+                                                if (!channel.logoUrl.isNullOrBlank()) {
                                                     AsyncImage(
-                                                        model = channel.logo,
+                                                        model = channel.logoUrl,
                                                         contentDescription = channel.name,
                                                         modifier = Modifier.fillMaxSize(),
                                                         contentScale = ContentScale.Crop
@@ -673,7 +673,7 @@ fun HomeScreen(
                                                     Box(
                                                         modifier = Modifier
                                                             .fillMaxSize()
-                                                            .background(VisionColors.SurfaceLight),
+                                                            .background(VisionColors.SurfaceElevated),
                                                         contentAlignment = Alignment.Center
                                                     ) {
                                                         Icon(
@@ -769,7 +769,7 @@ fun HomeScreen(
                             .height(450.dp)
                             .clip(RoundedCornerShape(24.dp)),
                         color = VisionColors.Surface,
-                        border = BorderStroke(1.dp, VisionColors.SurfaceLight)
+                        border = BorderStroke(1.dp, VisionColors.SurfaceElevated)
                     ) {
                         Row(modifier = Modifier.fillMaxSize()) {
                             // Poster / Logo izq
@@ -777,12 +777,12 @@ fun HomeScreen(
                                 modifier = Modifier
                                     .width(280.dp)
                                     .fillMaxHeight()
-                                    .background(VisionColors.SurfaceLight),
+                                    .background(VisionColors.SurfaceElevated),
                                 contentAlignment = Alignment.Center
                             ) {
-                                if (!channel.logo.isNullOrBlank()) {
+                                if (!channel.logoUrl.isNullOrBlank()) {
                                     AsyncImage(
-                                        model = channel.logo,
+                                        model = channel.logoUrl,
                                         contentDescription = channel.name,
                                         modifier = Modifier.fillMaxSize(),
                                         contentScale = ContentScale.Crop
@@ -867,7 +867,7 @@ fun HomeScreen(
                                     OutlinedButton(
                                         onClick = { viewModel.toggleFavorite(channel.id) },
                                         shape = RoundedCornerShape(12.dp),
-                                        border = BorderStroke(1.dp, if (isFavorite) Color.Red else VisionColors.SurfaceLight)
+                                        border = BorderStroke(1.dp, if (isFavorite) Color.Red else VisionColors.SurfaceElevated)
                                     ) {
                                         Icon(
                                             imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.StarOutline,
