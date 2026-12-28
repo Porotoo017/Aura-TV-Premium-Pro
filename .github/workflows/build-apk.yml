@@ -5,6 +5,7 @@ on:
     branches: [ "main", "master" ]
   schedule:
     - cron: '0 */6 * * *'
+  workflow_dispatch:
 
 jobs:
   build-and-verify:
@@ -21,14 +22,31 @@ jobs:
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: '8.9'
+
+      - name: Accept Android SDK Licenses
+        run: |
+          mkdir -p "$ANDROID_HOME/licenses"
+          echo "24333f8a43b681623c4ab316ab968d944d90f11d" > "$ANDROID_HOME/licenses/android-sdk-license"
+          echo "84831b9409646a918e30573bab4c9c91346d8abd" > "$ANDROID_HOME/licenses/android-sdk-preview-license"
+          yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --licenses || true
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
 
       - name: Run 24/7 Stream Health Watchdog
         run: |
-          echo "Ejecutando verificación de streams y canales en vivo..."
-          python3 -c "import urllib.request; print('Watchdog operativo 24/7')"
+          pip install --quiet requests || true
+          python3 scripts/watchdog.py
 
       - name: Build APK Debug
-        run: ./gradlew assembleDebug --no-daemon
+        env:
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+          OMDB_API_KEY: ${{ secrets.OMDB_API_KEY }}
+        run: gradle assembleDebug --no-daemon
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4

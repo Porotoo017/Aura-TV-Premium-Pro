@@ -7,6 +7,7 @@ import com.vision.tv.data.dao.ChannelDao
 import com.vision.tv.data.dao.ContinueWatchingDao
 import com.vision.tv.data.dao.FavoriteDao
 import com.vision.tv.data.dao.PlaylistDao
+import com.vision.tv.data.dao.TmdbCatalogDao
 import com.vision.tv.data.dao.WatchHistoryDao
 import dagger.Module
 import dagger.Provides
@@ -18,7 +19,6 @@ import javax.inject.Singleton
 @Module
 @InstallIn(SingletonComponent::class)
 object DatabaseModule {
-
     @Provides
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): AppDatabase =
@@ -41,4 +41,7 @@ object DatabaseModule {
     @Provides
     fun provideContinueWatchingDao(db: AppDatabase): ContinueWatchingDao =
         db.continueWatchingDao()
+
+    @Provides
+    fun provideTmdbCatalogDao(db: AppDatabase): TmdbCatalogDao = db.tmdbCatalogDao()
 }

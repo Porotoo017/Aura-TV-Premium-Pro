@@ -2,7 +2,7 @@ name: 24/7 Channel Health Bot
 
 on:
   schedule:
-    - cron: '0 */3 * * *' # Ejecución automática cada 3 horas
+    - cron: '0 */3 * * *'
   workflow_dispatch:
 
 jobs:
@@ -15,9 +15,9 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: '3.10'
+          python-version: '3.11'
 
       - name: Run 24/7 Stream Health and Sync Bot
         run: |
-          python bot/playlist_sync.py
-          echo "[BOT] Monitoreo completado exitosamente a $(date). Canales estables."
+          pip install --quiet requests || true
+          python3 scripts/watchdog.py

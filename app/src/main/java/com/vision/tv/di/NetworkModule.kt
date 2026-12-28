@@ -1,6 +1,9 @@
 package com.vision.tv.di
 
 import com.vision.tv.data.ApiService
+import com.vision.tv.data.remote.IptvApi
+import com.vision.tv.data.remote.OMDbApi
+import com.vision.tv.data.remote.TmdbApi
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -11,6 +14,7 @@ import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
 import java.util.concurrent.TimeUnit
+import javax.inject.Named
 import javax.inject.Singleton
 
 @Module
@@ -52,4 +56,46 @@ object NetworkModule {
     @Singleton
     fun provideApiService(retrofit: Retrofit): ApiService =
         retrofit.create(ApiService::class.java)
+
+    @Provides
+    @Singleton
+    @Named("iptv")
+    fun provideIptvRetrofit(client: OkHttpClient): Retrofit = Retrofit.Builder()
+        .baseUrl(IptvApi.BASE_URL)
+        .client(client)
+        .addConverterFactory(GsonConverterFactory.create())
+        .build()
+
+    @Provides
+    @Singleton
+    fun provideIptvApi(@Named("iptv") retrofit: Retrofit): IptvApi =
+        retrofit.create(IptvApi::class.java)
+
+    @Provides
+    @Singleton
+    @Named("tmdb")
+    fun provideTmdbRetrofit(client: OkHttpClient): Retrofit = Retrofit.Builder()
+        .baseUrl(TmdbApi.BASE_URL)
+        .client(client)
+        .addConverterFactory(GsonConverterFactory.create())
+        .build()
+
+    @Provides
+    @Singleton
+    fun provideTmdbApi(@Named("tmdb") retrofit: Retrofit): TmdbApi =
+        retrofit.create(TmdbApi::class.java)
+
+    @Provides
+    @Singleton
+    @Named("omdb")
+    fun provideOmdbRetrofit(client: OkHttpClient): Retrofit = Retrofit.Builder()
+        .baseUrl(OMDbApi.BASE_URL)
+        .client(client)
+        .addConverterFactory(GsonConverterFactory.create())
+        .build()
+
+    @Provides
+    @Singleton
+    fun provideOmdbApi(@Named("omdb") retrofit: Retrofit): OMDbApi =
+        retrofit.create(OMDbApi::class.java)
 }

@@ -6,11 +6,13 @@ import com.vision.tv.data.dao.ChannelDao
 import com.vision.tv.data.dao.ContinueWatchingDao
 import com.vision.tv.data.dao.FavoriteDao
 import com.vision.tv.data.dao.PlaylistDao
+import com.vision.tv.data.dao.TmdbCatalogDao
 import com.vision.tv.data.dao.WatchHistoryDao
 import com.vision.tv.data.model.Channel
 import com.vision.tv.data.model.ContinueWatching
 import com.vision.tv.data.model.Favorite
 import com.vision.tv.data.model.Playlist
+import com.vision.tv.data.model.TmdbCatalogEntity
 import com.vision.tv.data.model.WatchHistory
 
 @Database(
@@ -19,9 +21,10 @@ import com.vision.tv.data.model.WatchHistory
         Playlist::class,
         Favorite::class,
         WatchHistory::class,
-        ContinueWatching::class
+        ContinueWatching::class,
+        TmdbCatalogEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -30,4 +33,5 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun favoriteDao(): FavoriteDao
     abstract fun watchHistoryDao(): WatchHistoryDao
     abstract fun continueWatchingDao(): ContinueWatchingDao
+    abstract fun tmdbCatalogDao(): TmdbCatalogDao
 }

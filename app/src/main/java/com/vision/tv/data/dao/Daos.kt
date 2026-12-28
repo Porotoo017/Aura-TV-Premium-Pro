@@ -8,6 +8,7 @@ import com.vision.tv.data.model.Channel
 import com.vision.tv.data.model.ContinueWatching
 import com.vision.tv.data.model.Favorite
 import com.vision.tv.data.model.Playlist
+import com.vision.tv.data.model.TmdbCatalogEntity
 import com.vision.tv.data.model.WatchHistory
 import kotlinx.coroutines.flow.Flow
 
@@ -66,4 +67,19 @@ interface WatchHistoryDao {
 interface ContinueWatchingDao {
     @Query("SELECT * FROM continue_watching LIMIT :limit")
     suspend fun getRecent(limit: Int): List<ContinueWatching>
+}
+
+@Dao
+interface TmdbCatalogDao {
+    @Query("SELECT * FROM tmdb_catalog WHERE mediaType = 'movie' ORDER BY voteAverage DESC, updatedAt DESC")
+    fun getAllMovies(): Flow<List<TmdbCatalogEntity>>
+
+    @Query("SELECT * FROM tmdb_catalog WHERE mediaType = 'tv' ORDER BY voteAverage DESC, updatedAt DESC")
+    fun getAllSeries(): Flow<List<TmdbCatalogEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(items: List<TmdbCatalogEntity>)
+
+    @Query("DELETE FROM tmdb_catalog WHERE mediaType = :mediaType")
+    suspend fun deleteByMediaType(mediaType: String)
 }
