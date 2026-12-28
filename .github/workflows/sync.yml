@@ -2,8 +2,11 @@ name: 24/7 Channel Health Bot
 
 on:
   schedule:
-    - cron: '0 */3 * * *'
+    - cron: '0 * * * *'
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   bot-monitor:
@@ -17,7 +20,19 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Run 24/7 Stream Health and Sync Bot
+      - name: Run 24/7 Stream Health Watchdog
         run: |
           pip install --quiet requests || true
           python3 scripts/watchdog.py
+
+      - name: Commit updated sources.json if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if ! git diff --quiet app/src/main/assets/sources.json; then
+            git add app/src/main/assets/sources.json
+            git commit -m "chore(watchdog): update AR stream health status [skip ci]"
+            git push
+          else
+            echo "[WATCHDOG] Sin cambios en sources.json"
+          fi
