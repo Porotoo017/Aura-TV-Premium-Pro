@@ -5,10 +5,11 @@ import com.vision.tv.data.dao.ChannelDao
 import com.vision.tv.data.dao.TmdbCatalogDao
 import com.vision.tv.data.model.Channel
 import com.vision.tv.data.model.TmdbCatalogEntity
+import com.vision.tv.data.remote.ArchiveApi
+import com.vision.tv.data.remote.ArchiveItem
 import com.vision.tv.data.remote.CountryProviders
 import com.vision.tv.data.remote.IptvApi
 import okhttp3.OkHttpClient
-import okhttp3.Request
 import com.vision.tv.data.remote.OMDbApi
 import com.vision.tv.data.remote.TmdbApi
 import com.vision.tv.data.remote.TmdbItem
@@ -31,7 +32,8 @@ class CatalogRepository @Inject constructor(
     private val omdbApi: OMDbApi,
     private val tmdbCatalogDao: TmdbCatalogDao,
     private val channelDao: ChannelDao,
-    private val okHttpClient: OkHttpClient
+    private val okHttpClient: OkHttpClient,
+    private val archiveRepository: ArchiveRepository
 ) {
 
     fun getMovies(region: String = TmdbApi.DEFAULT_REGION): Flow<List<TmdbCatalogEntity>> =
@@ -393,73 +395,28 @@ class CatalogRepository @Inject constructor(
     }
 
     /**
-     * Descarga películas, series, documentales y animé COMPLETOS, gratis y legales
-     * desde los feeds RSS oficiales de YouTube en español (100% reproducibles dentro de la app).
+     * Delegación a Internet Archive para "Cine Gratis" y "Series Completas"
+     * reproducibles de forma nativa en pantalla completa con Media3 ExoPlayer.
      */
-    suspend fun fetchFreeFullVod(): List<Channel> = withContext(Dispatchers.IO) {
-        try {
-            coroutineScope {
-                FREE_VOD_FEEDS.map { (feedUrl, category) ->
-                    async { parseYouTubeFeed(feedUrl, category) }
-                }.awaitAll().flatten()
-            }.distinctBy { it.url }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Timber.w(e, "Error cargando películas/series gratis legales")
-            emptyList()
-        }
-    }
+    suspend fun getArchiveMovies(
+        query: String = ArchiveApi.DEFAULT_MOVIES_QUERY,
+        page: Int = 1,
+        rows: Int = 50
+    ): List<ArchiveItem> = archiveRepository.searchMovies(query = query, page = page, rows = rows)
 
-    private fun parseYouTubeFeed(feedUrl: String, category: String): List<Channel> {
-        return try {
-        val req = Request.Builder().url(feedUrl).build()
-        val xml = okHttpClient.newCall(req).execute().use { resp ->
-            if (resp.isSuccessful) resp.body?.string().orEmpty() else ""
-        }
-        if (xml.isBlank()) return emptyList()
-        val entryRegex = Regex("<entry>([\\s\\S]*?)</entry>")
-        val idRegex = Regex("<yt:videoId>([^<]+)</yt:videoId>")
-        val titleRegex = Regex("<title>([^<]+)</title>")
-        entryRegex.findAll(xml).mapNotNull { match ->
-            val block = match.groupValues[1]
-            val vid = idRegex.find(block)?.groupValues?.getOrNull(1)?.trim() ?: return@mapNotNull null
-            val rawTitle = titleRegex.find(block)?.groupValues?.getOrNull(1)?.trim().orEmpty()
-            val cleanTitle = rawTitle
-                .replace("&amp;", "&")
-                .replace("&quot;", "\"")
-                .replace("&#39;", "'")
-                .replace("&lt;", "<")
-                .replace("&gt;", ">")
-            if (cleanTitle.isBlank()) return@mapNotNull null
-            Channel(
-                id = "ytvod_$vid",
-                name = cleanTitle,
-                url = "https://www.youtube.com/watch?v=$vid",
-                logoUrl = "https://i.ytimg.com/vi/$vid/hqdefault.jpg",
-                group = category,
-                youtubeUrl = "https://www.youtube.com/watch?v=$vid",
-                sourceType = "youtube"
-            )
-        }.toList()
-        } catch (e: Exception) {
-            Timber.w(e, "Feed gratis no disponible: %s", feedUrl)
-            emptyList()
-        }
-    }
+    suspend fun getArchiveSeries(
+        query: String = ArchiveApi.DEFAULT_SERIES_QUERY,
+        page: Int = 1,
+        rows: Int = 50
+    ): List<ArchiveItem> = archiveRepository.searchSeries(query = query, page = page, rows = rows)
+
+    suspend fun resolveArchiveStreamUrl(identifier: String): String? =
+        archiveRepository.resolveStreamUrl(identifier)
+
+    fun buildArchiveSearchQuery(rawQuery: String, seriesOnly: Boolean = false): String =
+        archiveRepository.buildFreeSearchQuery(rawQuery = rawQuery, seriesOnly = seriesOnly)
 
     companion object {
-        private val FREE_VOD_FEEDS = listOf(
-            "https://www.youtube.com/feeds/videos.xml?channel_id=UCRAFplJ4UGiN86otx8BS7EA" to "Cine Gratis",
-            "https://www.youtube.com/feeds/videos.xml?channel_id=UCQJZ7iNyu1wBhwmkfB9lS5g" to "Cine Gratis",
-            "https://www.youtube.com/feeds/videos.xml?channel_id=UC_Mju3Zurggt849hYA_y2yQ" to "Cine Gratis",
-            "https://www.youtube.com/feeds/videos.xml?channel_id=UCAuabZuJSlRsvZl6Sq_FueA" to "Cine Gratis",
-            "https://www.youtube.com/feeds/videos.xml?channel_id=UC4AkHVCqx5f_N4AABvPxRiQ" to "Series Gratis",
-            "https://www.youtube.com/feeds/videos.xml?playlist_id=PLuVQHfAY44hY9N_dLO4Yl3JmSGHyqrhxD" to "Documentales",
-            "https://www.youtube.com/feeds/videos.xml?playlist_id=PLZ6TIj4tHEIuRptThLWBRv97xry6gt2We" to "Documentales",
-            "https://www.youtube.com/feeds/videos.xml?playlist_id=PLeb5KurR3ZBC_JkBC821g_hc5WJV0qrrv" to "Infantil",
-            "https://www.youtube.com/feeds/videos.xml?playlist_id=PLhLIuhReJ4cdIcf5nP50LRagF8tO1dX8P" to "Animé"
-        )
         private const val INITIAL_PAGES = 5
         private val BLOCKED_DOMAINS = listOf(
             "telefe-live.com",

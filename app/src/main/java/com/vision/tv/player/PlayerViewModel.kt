@@ -14,8 +14,16 @@ class PlayerViewModel @Inject constructor(
 
     fun getPlayer(): Player = playerController.getPlayer()
 
-    fun play(url: String) {
-        playerController.play(url)
+    fun play(url: String, isVod: Boolean = false) {
+        playerController.play(url = url, isVod = isVod)
+    }
+
+    fun seekBy(deltaMs: Long) {
+        playerController.seekBy(deltaMs)
+    }
+
+    fun togglePlayPause() {
+        playerController.togglePlayPause()
     }
 
     fun stop() {

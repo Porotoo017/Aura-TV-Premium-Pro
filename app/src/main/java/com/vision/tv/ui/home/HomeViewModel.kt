@@ -7,6 +7,7 @@ import com.vision.tv.data.ChannelRepository
 import com.vision.tv.data.SourcesRepository
 import com.vision.tv.data.model.Channel
 import com.vision.tv.data.model.TmdbCatalogEntity
+import com.vision.tv.data.remote.ArchiveItem
 import com.vision.tv.data.remote.WatchProvider
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
@@ -26,14 +27,22 @@ data class HomeUiState(
     val isSearching: Boolean = false,
     val isLoadingMoreMovies: Boolean = false,
     val isLoadingMoreSeries: Boolean = false,
+    val isLoadingArchiveMovies: Boolean = false,
+    val isLoadingArchiveSeries: Boolean = false,
+    val isLoadingMoreArchiveMovies: Boolean = false,
+    val isLoadingMoreArchiveSeries: Boolean = false,
+    val isResolvingStream: Boolean = false,
+    val streamError: String? = null,
     val error: String? = null,
     val channels: List<Channel> = emptyList(),
     val movies: List<TmdbCatalogEntity> = emptyList(),
     val series: List<TmdbCatalogEntity> = emptyList(),
-    val freeVodItems: List<Channel> = emptyList(),
+    val archiveMovies: List<ArchiveItem> = emptyList(),
+    val archiveSeries: List<ArchiveItem> = emptyList(),
+    val archiveSearchMovies: List<ArchiveItem> = emptyList(),
+    val archiveSearchSeries: List<ArchiveItem> = emptyList(),
     val searchResults: List<TmdbCatalogEntity> = emptyList(),
     val selectedImdbRating: String? = null,
-    val selectedTrailerUrl: String? = null,
     val selectedProvidersAr: List<WatchProvider> = emptyList(),
     val isLoadingDetails: Boolean = false,
     val favoriteIds: Set<String> = emptySet(),
@@ -54,6 +63,8 @@ class HomeViewModel @Inject constructor(
     private var searchJob: Job? = null
     private var moviesPage = 5
     private var seriesPage = 5
+    private var archiveMoviesPage = 1
+    private var archiveSeriesPage = 1
 
     init {
         viewModelScope.launch {
@@ -65,7 +76,7 @@ class HomeViewModel @Inject constructor(
                 .collect { list ->
                     _state.update { current ->
                         current.copy(
-                            isLoading = list.isEmpty() && current.movies.isEmpty() && current.isPreloading,
+                            isLoading = list.isEmpty() && current.movies.isEmpty() && current.archiveMovies.isEmpty() && current.isPreloading,
                             channels = list,
                             error = if (list.isNotEmpty()) null else current.error
                         )
@@ -80,7 +91,7 @@ class HomeViewModel @Inject constructor(
                     _state.update { current ->
                         current.copy(
                             movies = list,
-                            isLoading = current.channels.isEmpty() && list.isEmpty() && current.isPreloading
+                            isLoading = current.channels.isEmpty() && list.isEmpty() && current.archiveMovies.isEmpty() && current.isPreloading
                         )
                     }
                 }
@@ -102,11 +113,117 @@ class HomeViewModel @Inject constructor(
                 }
         }
 
-        viewModelScope.launch {
-            val freeVod = runCatching { catalogRepository.fetchFreeFullVod() }.getOrDefault(emptyList())
-            _state.update { it.copy(freeVodItems = freeVod) }
-        }
+        loadInitialArchiveCatalog()
         refreshCatalog(forceRefresh = false)
+    }
+
+    private fun loadInitialArchiveCatalog() {
+        viewModelScope.launch {
+            _state.update { it.copy(isLoadingArchiveMovies = true) }
+            val items = runCatching { catalogRepository.getArchiveMovies(page = 1) }
+                .getOrDefault(emptyList())
+            archiveMoviesPage = 1
+            _state.update {
+                it.copy(
+                    archiveMovies = items,
+                    isLoadingArchiveMovies = false,
+                    isLoading = it.isLoading && items.isEmpty()
+                )
+            }
+        }
+        viewModelScope.launch {
+            _state.update { it.copy(isLoadingArchiveSeries = true) }
+            val items = runCatching { catalogRepository.getArchiveSeries(page = 1) }
+                .getOrDefault(emptyList())
+            archiveSeriesPage = 1
+            _state.update {
+                it.copy(
+                    archiveSeries = items,
+                    isLoadingArchiveSeries = false
+                )
+            }
+        }
+    }
+
+    fun loadMoreArchiveMovies() {
+        if (_state.value.isLoadingMoreArchiveMovies) return
+        val nextPage = archiveMoviesPage + 1
+        _state.update { it.copy(isLoadingMoreArchiveMovies = true) }
+        viewModelScope.launch {
+            val extra = runCatching { catalogRepository.getArchiveMovies(page = nextPage) }
+                .getOrDefault(emptyList())
+            if (extra.isNotEmpty()) {
+                archiveMoviesPage = nextPage
+                _state.update { current ->
+                    current.copy(
+                        archiveMovies = (current.archiveMovies + extra).distinctBy { it.identifier },
+                        isLoadingMoreArchiveMovies = false
+                    )
+                }
+            } else {
+                _state.update { it.copy(isLoadingMoreArchiveMovies = false) }
+            }
+        }
+    }
+
+    fun loadMoreArchiveSeries() {
+        if (_state.value.isLoadingMoreArchiveSeries) return
+        val nextPage = archiveSeriesPage + 1
+        _state.update { it.copy(isLoadingMoreArchiveSeries = true) }
+        viewModelScope.launch {
+            val extra = runCatching { catalogRepository.getArchiveSeries(page = nextPage) }
+                .getOrDefault(emptyList())
+            if (extra.isNotEmpty()) {
+                archiveSeriesPage = nextPage
+                _state.update { current ->
+                    current.copy(
+                        archiveSeries = (current.archiveSeries + extra).distinctBy { it.identifier },
+                        isLoadingMoreArchiveSeries = false
+                    )
+                }
+            } else {
+                _state.update { it.copy(isLoadingMoreArchiveSeries = false) }
+            }
+        }
+    }
+
+    fun playArchiveItem(
+        item: ArchiveItem,
+        groupLabel: String,
+        onReady: (Channel) -> Unit
+    ) {
+        if (_state.value.isResolvingStream) return
+        _state.update { it.copy(isResolvingStream = true, streamError = null) }
+        viewModelScope.launch {
+            val streamUrl = runCatching { catalogRepository.resolveArchiveStreamUrl(item.identifier) }
+                .getOrNull()
+            if (streamUrl.isNullOrBlank()) {
+                _state.update {
+                    it.copy(
+                        isResolvingStream = false,
+                        streamError = "Sin video disponible para \"${item.displayTitle}\". Probá otro título."
+                    )
+                }
+            } else {
+                _state.update { it.copy(isResolvingStream = false) }
+                onReady(
+                    Channel(
+                        id = "archive_${item.identifier}",
+                        name = item.displayTitle,
+                        url = streamUrl,
+                        logoUrl = item.posterUrl,
+                        group = groupLabel,
+                        backupUrl = null,
+                        youtubeUrl = null,
+                        sourceType = "archive"
+                    )
+                )
+            }
+        }
+    }
+
+    fun clearStreamError() {
+        _state.update { it.copy(streamError = null) }
     }
 
     fun selectSection(sectionName: String) {
@@ -118,19 +235,34 @@ class HomeViewModel @Inject constructor(
         searchJob?.cancel()
         val trimmed = query.trim()
         if (trimmed.length < 2) {
-            _state.update { it.copy(isSearching = false, searchResults = emptyList()) }
+            _state.update {
+                it.copy(
+                    isSearching = false,
+                    searchResults = emptyList(),
+                    archiveSearchMovies = emptyList(),
+                    archiveSearchSeries = emptyList()
+                )
+            }
             return
         }
         _state.update { it.copy(isSearching = true) }
         searchJob = viewModelScope.launch {
             delay(350)
+            val archiveMovQuery = catalogRepository.buildArchiveSearchQuery(trimmed, seriesOnly = false)
+            val archiveSerQuery = catalogRepository.buildArchiveSearchQuery(trimmed, seriesOnly = true)
             val remoteResults = runCatching { catalogRepository.searchAll(trimmed) }
+                .getOrDefault(emptyList())
+            val archMovies = runCatching { catalogRepository.getArchiveMovies(query = archiveMovQuery, page = 1, rows = 24) }
+                .getOrDefault(emptyList())
+            val archSeries = runCatching { catalogRepository.getArchiveSeries(query = archiveSerQuery, page = 1, rows = 24) }
                 .getOrDefault(emptyList())
             if (_state.value.searchQuery.trim() == trimmed) {
                 _state.update {
                     it.copy(
                         isSearching = false,
-                        searchResults = remoteResults
+                        searchResults = remoteResults,
+                        archiveSearchMovies = archMovies,
+                        archiveSearchSeries = archSeries
                     )
                 }
             }
@@ -163,7 +295,6 @@ class HomeViewModel @Inject constructor(
         _state.update {
             it.copy(
                 selectedImdbRating = item.imdbRating,
-                selectedTrailerUrl = null,
                 selectedProvidersAr = emptyList(),
                 isLoadingDetails = true
             )
@@ -172,12 +303,11 @@ class HomeViewModel @Inject constructor(
             val rating = if (item.imdbRating.isNullOrBlank()) {
                 runCatching { catalogRepository.fetchImdbRating(item) }.getOrNull()
             } else item.imdbRating
-            val trailer = runCatching { catalogRepository.fetchTrailerUrl(item) }.getOrNull()
-            val providers = runCatching { catalogRepository.fetchWatchProvidersAr(item)?.flatrate.orEmpty() }.getOrDefault(emptyList())
+            val providers = runCatching { catalogRepository.fetchWatchProvidersAr(item)?.flatrate.orEmpty() }
+                .getOrDefault(emptyList())
             _state.update {
                 it.copy(
                     selectedImdbRating = rating ?: it.selectedImdbRating,
-                    selectedTrailerUrl = trailer,
                     selectedProvidersAr = providers,
                     isLoadingDetails = false
                 )
@@ -189,7 +319,6 @@ class HomeViewModel @Inject constructor(
         _state.update {
             it.copy(
                 selectedImdbRating = null,
-                selectedTrailerUrl = null,
                 selectedProvidersAr = emptyList(),
                 isLoadingDetails = false
             )
@@ -210,13 +339,14 @@ class HomeViewModel @Inject constructor(
                 seriesPage = 5
                 runCatching { catalogRepository.syncMovies("AR", pages = 1..5) }
                 runCatching { catalogRepository.syncSeries("AR", pages = 1..5) }
+                loadInitialArchiveCatalog()
             }
 
             _state.update { current ->
                 current.copy(
                     isPreloading = false,
                     isLoading = false,
-                    error = if (current.channels.isEmpty() && current.movies.isEmpty()) {
+                    error = if (current.channels.isEmpty() && current.movies.isEmpty() && current.archiveMovies.isEmpty()) {
                         "No se pudo cargar contenido. Tocá Actualizar para reintentar."
                     } else null
                 )

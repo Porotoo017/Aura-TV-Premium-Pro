@@ -1,6 +1,7 @@
 package com.vision.tv.di
 
 import com.vision.tv.data.ApiService
+import com.vision.tv.data.remote.ArchiveApi
 import com.vision.tv.data.remote.IptvApi
 import com.vision.tv.data.remote.OMDbApi
 import com.vision.tv.data.remote.TmdbApi
@@ -98,4 +99,25 @@ object NetworkModule {
     @Singleton
     fun provideOmdbApi(@Named("omdb") retrofit: Retrofit): OMDbApi =
         retrofit.create(OMDbApi::class.java)
+
+    @Provides
+    @Singleton
+    @Named("archive")
+    fun provideArchiveRetrofit(client: OkHttpClient): Retrofit {
+        val archiveClient = client.newBuilder()
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(15, TimeUnit.SECONDS)
+            .writeTimeout(15, TimeUnit.SECONDS)
+            .build()
+        return Retrofit.Builder()
+            .baseUrl(ArchiveApi.BASE_URL)
+            .client(archiveClient)
+            .addConverterFactory(GsonConverterFactory.create())
+            .build()
+    }
+
+    @Provides
+    @Singleton
+    fun provideArchiveApi(@Named("archive") retrofit: Retrofit): ArchiveApi =
+        retrofit.create(ArchiveApi::class.java)
 }

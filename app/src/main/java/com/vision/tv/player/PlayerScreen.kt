@@ -87,11 +87,14 @@ fun PlayerScreen(
         ?: primaryUrl.takeIf { YouTubeHelper.isYouTubeUrl(it) }
     val channelTitle = channel?.name.orEmpty()
     val channelGroup = channel?.group.orEmpty()
+    val isArchiveVod = channel?.sourceType == "archive" ||
+        (!primaryUrl.contains(".m3u8", ignoreCase = true) && primaryUrl.endsWith(".mp4", ignoreCase = true))
+    val effectiveYoutubeUrl = if (isArchiveVod) null else youtubeUrl
     val canZap = playlist.size > 1
 
     var mode by remember(channelId, primaryUrl) {
         mutableStateOf(
-            if (YouTubeHelper.isYouTubeUrl(primaryUrl)) ActivePlaybackMode.YOUTUBE
+            if (!isArchiveVod && YouTubeHelper.isYouTubeUrl(primaryUrl)) ActivePlaybackMode.YOUTUBE
             else ActivePlaybackMode.PRIMARY
         )
     }
@@ -109,17 +112,17 @@ fun PlayerScreen(
 
     val qualityLabel = (controllerState as? PlayerState.Ready)?.qualityLabel.orEmpty()
 
-    LaunchedEffect(controllerState, mode, backupUrl, youtubeUrl) {
+    LaunchedEffect(controllerState, mode, backupUrl, effectiveYoutubeUrl, isArchiveVod) {
         if (controllerState is PlayerState.Error) {
             when (mode) {
                 ActivePlaybackMode.PRIMARY -> {
                     when {
                         backupUrl != null -> mode = ActivePlaybackMode.BACKUP_HLS
-                        youtubeUrl != null -> mode = ActivePlaybackMode.YOUTUBE
+                        !isArchiveVod && effectiveYoutubeUrl != null -> mode = ActivePlaybackMode.YOUTUBE
                     }
                 }
                 ActivePlaybackMode.BACKUP_HLS -> {
-                    if (youtubeUrl != null) mode = ActivePlaybackMode.YOUTUBE
+                    if (!isArchiveVod && effectiveYoutubeUrl != null) mode = ActivePlaybackMode.YOUTUBE
                 }
                 ActivePlaybackMode.YOUTUBE -> Unit
             }
@@ -138,7 +141,7 @@ fun PlayerScreen(
         }
     }
 
-    if (mode == ActivePlaybackMode.YOUTUBE && !youtubeUrl.isNullOrBlank()) {
+    if (!isArchiveVod && mode == ActivePlaybackMode.YOUTUBE && !effectiveYoutubeUrl.isNullOrBlank()) {
         LaunchedEffect(youtubeUrl) {
             viewModel.stop()
         }
@@ -159,7 +162,7 @@ fun PlayerScreen(
 
     LaunchedEffect(activeUrl) {
         if (activeUrl.isNotBlank()) {
-            viewModel.play(activeUrl)
+            viewModel.play(activeUrl, isVod = isArchiveVod)
         }
         runCatching { playerFocusRequester.requestFocus() }
     }
@@ -199,9 +202,30 @@ fun PlayerScreen(
                                 true
                             } else false
                         }
+                        NativeKeyEvent.KEYCODE_DPAD_LEFT,
+                        NativeKeyEvent.KEYCODE_MEDIA_REWIND -> {
+                            if (isArchiveVod) {
+                                viewModel.seekBy(-15_000L)
+                                showControls = true
+                                interactionTick++
+                                true
+                            } else false
+                        }
+                        NativeKeyEvent.KEYCODE_DPAD_RIGHT,
+                        NativeKeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
+                            if (isArchiveVod) {
+                                viewModel.seekBy(15_000L)
+                                showControls = true
+                                interactionTick++
+                                true
+                            } else false
+                        }
                         NativeKeyEvent.KEYCODE_DPAD_CENTER,
                         NativeKeyEvent.KEYCODE_ENTER,
                         NativeKeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
+                            if (isArchiveVod) {
+                                viewModel.togglePlayPause()
+                            }
                             showControls = !showControls
                             interactionTick++
                             true
@@ -223,10 +247,12 @@ fun PlayerScreen(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.MATCH_PARENT
                     )
-                    useController = false
+                    useController = isArchiveVod
+                    controllerShowTimeoutMs = 3500
+                    controllerAutoShow = isArchiveVod
                     keepScreenOn = true
-                    isFocusable = false
-                    isFocusableInTouchMode = false
+                    isFocusable = isArchiveVod
+                    isFocusableInTouchMode = isArchiveVod
                     player = viewModel.getPlayer()
                     setOnTouchListener { _, event ->
                         if (event.action == MotionEvent.ACTION_DOWN) {
@@ -263,7 +289,11 @@ fun PlayerScreen(
                     Text(
                         text = when (controllerState) {
                             is PlayerState.Retrying -> "Probando señal alternativa..."
-                            else -> if (mode == ActivePlaybackMode.BACKUP_HLS) "Conectando señal respaldo..." else "Conectando en vivo..."
+                            else -> when {
+                                isArchiveVod -> "Cargando película completa..."
+                                mode == ActivePlaybackMode.BACKUP_HLS -> "Conectando señal respaldo..."
+                                else -> "Conectando en vivo..."
+                            }
                         },
                         color = Color.White,
                         fontSize = 12.sp
@@ -287,18 +317,35 @@ fun PlayerScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Icon(Icons.Rounded.ErrorOutline, contentDescription = null, tint = VisionColors.Primary, modifier = Modifier.size(34.dp))
-                    Text("Señal temporalmente caída", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                    Text("Este canal no respondió en este momento.", color = VisionColors.TextSecondary, fontSize = 12.sp)
+                    Text(
+                        if (isArchiveVod) "No se pudo reproducir" else "Señal temporalmente caída",
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp
+                    )
+                    Text(
+                        if (isArchiveVod) "El archivo MP4 no respondió. Podés reintentar o elegir otro título."
+                        else "Este canal no respondió en este momento.",
+                        color = VisionColors.TextSecondary,
+                        fontSize = 12.sp
+                    )
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Button(
-                            onClick = { viewModel.play(activeUrl) },
+                            onClick = { viewModel.play(activeUrl, isVod = isArchiveVod) },
                             colors = ButtonDefaults.buttonColors(containerColor = VisionColors.Primary)
                         ) {
                             Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
                             Text("Reintentar")
                         }
-                        if (!youtubeUrl.isNullOrBlank()) {
+                        if (isArchiveVod) {
+                            OutlinedButton(onClick = {
+                                viewModel.stop()
+                                onBack()
+                            }) {
+                                Text("Elegir otro", color = VisionColors.Gold)
+                            }
+                        } else if (!effectiveYoutubeUrl.isNullOrBlank()) {
                             OutlinedButton(onClick = { mode = ActivePlaybackMode.YOUTUBE }) {
                                 Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = VisionColors.Gold, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
@@ -370,7 +417,13 @@ fun PlayerScreen(
                                     .background(VisionColors.Accent, CircleShape)
                             )
                             Text(
-                                text = qualityLabel.ifBlank { if (mode == ActivePlaybackMode.BACKUP_HLS) "HD Respaldo" else "HD En Vivo" },
+                                text = qualityLabel.ifBlank {
+                                    when {
+                                        isArchiveVod -> "Internet Archive · MP4"
+                                        mode == ActivePlaybackMode.BACKUP_HLS -> "HD Respaldo"
+                                        else -> "HD En Vivo"
+                                    }
+                                },
                                 color = VisionColors.Gold,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold
@@ -379,7 +432,7 @@ fun PlayerScreen(
                     }
                 }
 
-                if (!youtubeUrl.isNullOrBlank()) {
+                if (!isArchiveVod && !effectiveYoutubeUrl.isNullOrBlank()) {
                     Surface(
                         onClick = {
                             interactionTick++

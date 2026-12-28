@@ -14,6 +14,7 @@ import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
@@ -28,6 +29,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
+import java.util.concurrent.TimeUnit
 import timber.log.Timber
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -55,14 +57,23 @@ class PlayerController @Inject constructor(
     private var hasRenderedFirstFrame = false
     private var currentQualityLabel = ""
     private var retryCount = 0
-    private val maxRetries = 1
+    private val maxRetries = 2
+    private var currentIsVod = false
 
     private val _state = MutableStateFlow<PlayerState>(PlayerState.Idle)
     val state: StateFlow<PlayerState> = _state.asStateFlow()
 
+    private val playerOkHttpClient: OkHttpClient by lazy {
+        okHttpClient.newBuilder()
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(15, TimeUnit.SECONDS)
+            .writeTimeout(15, TimeUnit.SECONDS)
+            .build()
+    }
+
     @OptIn(UnstableApi::class)
     private fun createDataSourceFactory(): OkHttpDataSource.Factory {
-        return OkHttpDataSource.Factory(okHttpClient)
+        return OkHttpDataSource.Factory(playerOkHttpClient)
             .setUserAgent(
                 "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 " +
                     "(KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
@@ -79,10 +90,12 @@ class PlayerController @Inject constructor(
             url.contains("manifest", ignoreCase = true)
         ) {
             HlsMediaSource.Factory(createDataSourceFactory())
+                .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(2))
                 .setAllowChunklessPreparation(false)
                 .createMediaSource(MediaItem.fromUri(Uri.parse(url)))
         } else {
             DefaultMediaSourceFactory(createDataSourceFactory())
+                .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(2))
                 .createMediaSource(MediaItem.fromUri(Uri.parse(url)))
         }
 
@@ -183,9 +196,10 @@ class PlayerController @Inject constructor(
         stallJob?.cancel()
         val watchedUrl = currentUrl ?: return
         stallJob = scope.launch {
-            delay(STALL_TIMEOUT_MS)
+            val timeoutMs = if (currentIsVod) VOD_STALL_TIMEOUT_MS else STALL_TIMEOUT_MS
+            delay(timeoutMs)
             if (currentUrl == watchedUrl && _state.value is PlayerState.Buffering) {
-                Timber.w("Stream congelado >%dms, disparando cambio a backup/YouTube", STALL_TIMEOUT_MS)
+                Timber.w("Stream congelado >%dms, disparando reintento", timeoutMs)
                 handleError("STREAM_TIMEOUT")
             }
         }
@@ -211,7 +225,7 @@ class PlayerController @Inject constructor(
     }
 
     @OptIn(UnstableApi::class)
-    fun play(url: String, startPositionMs: Long = 0L) {
+    fun play(url: String, startPositionMs: Long = 0L, isVod: Boolean = false) {
         if (url.isBlank()) return
         if (!url.startsWith("http://") && !url.startsWith("https://")) {
             _state.value = PlayerState.Error("URL invalida")
@@ -221,6 +235,7 @@ class PlayerController @Inject constructor(
         stallJob?.cancel()
         retryCount = 0
         currentUrl = url
+        currentIsVod = isVod
         hasRenderedFirstFrame = false
         currentQualityLabel = ""
         _state.value = PlayerState.Buffering(isInitialLoad = true)
@@ -235,6 +250,18 @@ class PlayerController @Inject constructor(
         player.prepare()
         player.playWhenReady = true
         startStallWatchdog()
+    }
+
+    fun seekBy(deltaMs: Long) {
+        val player = exoPlayer ?: return
+        val duration = player.duration.takeIf { it > 0L } ?: Long.MAX_VALUE
+        val target = (player.currentPosition + deltaMs).coerceIn(0L, duration)
+        player.seekTo(target)
+    }
+
+    fun togglePlayPause() {
+        val player = exoPlayer ?: return
+        player.playWhenReady = !player.playWhenReady
     }
 
     fun stop() {
@@ -290,5 +317,6 @@ class PlayerController @Inject constructor(
 
     companion object {
         private const val STALL_TIMEOUT_MS = 9_000L
+        private const val VOD_STALL_TIMEOUT_MS = 20_000L
     }
 }

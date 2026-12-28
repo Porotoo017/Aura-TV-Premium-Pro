@@ -44,6 +44,7 @@ import androidx.compose.material.icons.rounded.SportsSoccer
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarOutline
 import androidx.compose.material.icons.rounded.Tv
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -56,6 +57,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -79,16 +81,18 @@ import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import com.vision.tv.data.model.Channel
 import com.vision.tv.data.model.TmdbCatalogEntity
+import com.vision.tv.data.remote.ArchiveItem
 import com.vision.tv.data.remote.WatchProvider
 import com.vision.tv.ui.home.HomeViewModel
 import com.vision.tv.ui.theme.VisionColors
 
 enum class AuraSection(val label: String, val icon: ImageVector) {
     HOME("Inicio", Icons.Rounded.Home),
+    ARCHIVE_MOVIES("Cine Gratis", Icons.Rounded.Movie),
+    ARCHIVE_SERIES("Series Completas", Icons.Rounded.Tv),
     LIVE("En Vivo AR", Icons.Rounded.LiveTv),
-    FREE_VOD("Gratis Completas", Icons.Rounded.PlayArrow),
-    MOVIES("Películas", Icons.Rounded.Movie),
-    SERIES("Series", Icons.Rounded.Tv),
+    MOVIES("Estrenos / Plataformas", Icons.Rounded.Movie),
+    SERIES("Series / Plataformas", Icons.Rounded.Tv),
     NEWS("Noticias", Icons.Rounded.Newspaper),
     SPORTS("Deportes", Icons.Rounded.SportsSoccer),
     FAVORITES("Favoritos", Icons.Rounded.Favorite)
@@ -122,7 +126,7 @@ fun HomeScreen(
     val sectionChannels = remember(matchingChannels, activeSection, state.favoriteIds) {
         when (activeSection) {
             AuraSection.HOME, AuraSection.LIVE -> matchingChannels
-            AuraSection.FREE_VOD -> if (query.isBlank()) state.freeVodItems else state.freeVodItems.filter { it.name.contains(query, true) || it.group.orEmpty().contains(query, true) }
+            AuraSection.ARCHIVE_MOVIES, AuraSection.ARCHIVE_SERIES -> emptyList()
             AuraSection.NEWS -> matchingChannels.filter { it.matchesCategory("news", "noticia") }
             AuraSection.SPORTS -> matchingChannels.filter { it.matchesCategory("sport", "deporte") }
             AuraSection.FAVORITES -> matchingChannels.filter { state.favoriteIds.contains(it.id) }
@@ -313,19 +317,26 @@ fun HomeScreen(
         // Contenido principal
         when {
             isGlobalSearchActive -> {
+                val combinedArchive = (state.archiveSearchMovies + state.archiveSearchSeries).distinctBy { it.identifier }
                 GlobalSearchResultsView(
                     query = query,
                     isSearching = state.isSearching,
                     channels = matchingChannels,
+                    archiveItems = combinedArchive,
                     titles = combinedSearchTitles,
                     favoriteIds = state.favoriteIds,
                     onChannelPlay = { idx -> onChannelClick(matchingChannels, idx) },
+                    onArchiveClick = { item ->
+                        viewModel.playArchiveItem(item, "Internet Archive") { ch ->
+                            onChannelClick(listOf(ch), 0)
+                        }
+                    },
                     onToggleFavorite = { viewModel.toggleFavorite(it) },
                     onSelectMedia = { selectedMedia = it }
                 )
             }
 
-            state.isLoading && state.channels.isEmpty() && state.movies.isEmpty() -> {
+            state.isLoading && state.channels.isEmpty() && state.movies.isEmpty() && state.archiveMovies.isEmpty() -> {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         CircularProgressIndicator(color = VisionColors.Gold)
@@ -337,9 +348,20 @@ fun HomeScreen(
 
             activeSection == AuraSection.HOME -> {
                 HomeOverviewContent(
-                    freeVodItems = state.freeVodItems,
-                    onFreeVodPlay = { idx -> onChannelClick(state.freeVodItems, idx) },
-                    onSeeAllFreeVod = { viewModel.selectSection(AuraSection.FREE_VOD.name) },
+                    archiveMovies = state.archiveMovies,
+                    archiveSeries = state.archiveSeries,
+                    onArchiveMovieClick = { item ->
+                        viewModel.playArchiveItem(item, "Cine Gratis") { ch ->
+                            onChannelClick(listOf(ch), 0)
+                        }
+                    },
+                    onArchiveSeriesClick = { item ->
+                        viewModel.playArchiveItem(item, "Series Completas") { ch ->
+                            onChannelClick(listOf(ch), 0)
+                        }
+                    },
+                    onSeeAllArchiveMovies = { viewModel.selectSection(AuraSection.ARCHIVE_MOVIES.name) },
+                    onSeeAllArchiveSeries = { viewModel.selectSection(AuraSection.ARCHIVE_SERIES.name) },
                     channels = sectionChannels,
                     movies = state.movies,
                     series = state.series,
@@ -355,6 +377,64 @@ fun HomeScreen(
                 )
             }
 
+            activeSection == AuraSection.ARCHIVE_MOVIES -> {
+                if (state.isLoadingArchiveMovies && state.archiveMovies.isEmpty()) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            CircularProgressIndicator(color = VisionColors.Gold)
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Text("Cargando películas completas de Internet Archive...", color = VisionColors.TextSecondary, fontSize = 13.sp)
+                        }
+                    }
+                } else if (state.archiveMovies.isEmpty()) {
+                    EmptySectionState(
+                        message = "No se pudieron cargar películas de Internet Archive. Tocá Actualizar para reintentar.",
+                        onRetry = { viewModel.refreshCatalog(forceRefresh = true) }
+                    )
+                } else {
+                    ArchiveGridSection(
+                        headerText = "Cine Gratis · Internet Archive (${state.archiveMovies.size})",
+                        items = state.archiveMovies,
+                        isLoadingMore = state.isLoadingMoreArchiveMovies,
+                        onLoadMore = { viewModel.loadMoreArchiveMovies() },
+                        onSelect = { item ->
+                            viewModel.playArchiveItem(item, "Cine Gratis") { ch ->
+                                onChannelClick(listOf(ch), 0)
+                            }
+                        }
+                    )
+                }
+            }
+
+            activeSection == AuraSection.ARCHIVE_SERIES -> {
+                if (state.isLoadingArchiveSeries && state.archiveSeries.isEmpty()) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            CircularProgressIndicator(color = VisionColors.Gold)
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Text("Cargando series completas de Internet Archive...", color = VisionColors.TextSecondary, fontSize = 13.sp)
+                        }
+                    }
+                } else if (state.archiveSeries.isEmpty()) {
+                    EmptySectionState(
+                        message = "No se pudieron cargar series de Internet Archive. Tocá Actualizar para reintentar.",
+                        onRetry = { viewModel.refreshCatalog(forceRefresh = true) }
+                    )
+                } else {
+                    ArchiveGridSection(
+                        headerText = "Series Completas · Internet Archive (${state.archiveSeries.size})",
+                        items = state.archiveSeries,
+                        isLoadingMore = state.isLoadingMoreArchiveSeries,
+                        onLoadMore = { viewModel.loadMoreArchiveSeries() },
+                        onSelect = { item ->
+                            viewModel.playArchiveItem(item, "Series Completas") { ch ->
+                                onChannelClick(listOf(ch), 0)
+                            }
+                        }
+                    )
+                }
+            }
+
             activeSection == AuraSection.MOVIES -> {
                 if (state.movies.isEmpty()) {
                     EmptySectionState(
@@ -363,7 +443,7 @@ fun HomeScreen(
                     )
                 } else {
                     TmdbGridSection(
-                        headerText = "Películas · ${state.movies.size} títulos",
+                        headerText = "Estrenos / Plataformas (info) · ${state.movies.size} títulos",
                         items = state.movies,
                         isLoadingMore = state.isLoadingMoreMovies,
                         onLoadMore = { viewModel.loadMoreMovies() },
@@ -380,7 +460,7 @@ fun HomeScreen(
                     )
                 } else {
                     TmdbGridSection(
-                        headerText = "Series · ${state.series.size} títulos",
+                        headerText = "Series / Plataformas (info) · ${state.series.size} títulos",
                         items = state.series,
                         isLoadingMore = state.isLoadingMoreSeries,
                         onLoadMore = { viewModel.loadMoreSeries() },
@@ -428,26 +508,53 @@ fun HomeScreen(
         MediaDetailsDialog(
             item = item,
             imdbRating = state.selectedImdbRating ?: item.imdbRating,
-            trailerUrl = state.selectedTrailerUrl,
             providersAr = state.selectedProvidersAr,
             isLoadingDetails = state.isLoadingDetails,
-            onPlayTrailer = { url ->
-                val trailerChannel = Channel(
-                    id = "trailer_${item.id}",
-                    name = "${item.title} (Tráiler Oficial)",
-                    url = url,
-                    logoUrl = item.backdropUrl ?: item.posterUrl,
-                    group = "Tráiler Oficial",
-                    youtubeUrl = url,
-                    sourceType = "youtube"
-                )
-                selectedMedia = null
-                viewModel.clearSelectedMediaDetails()
-                onChannelClick(listOf(trailerChannel), 0)
-            },
             onDismiss = {
                 selectedMedia = null
                 viewModel.clearSelectedMediaDetails()
+            }
+        )
+    }
+
+    if (state.isResolvingStream) {
+        Dialog(onDismissRequest = {}) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = VisionColors.Surface,
+                border = BorderStroke(1.dp, VisionColors.Border)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    CircularProgressIndicator(color = VisionColors.Gold, modifier = Modifier.size(26.dp))
+                    Text(
+                        text = "Preparando video MP4...",
+                        color = Color.White,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+        }
+    }
+
+    state.streamError?.let { msg ->
+        AlertDialog(
+            onDismissRequest = { viewModel.clearStreamError() },
+            containerColor = VisionColors.Surface,
+            title = {
+                Text("Sin video disponible", color = Color.White, fontWeight = FontWeight.Bold)
+            },
+            text = {
+                Text(msg, color = VisionColors.TextSecondary, fontSize = 13.sp)
+            },
+            confirmButton = {
+                TextButton(onClick = { viewModel.clearStreamError() }) {
+                    Text("Entendido", color = VisionColors.Gold, fontWeight = FontWeight.Bold)
+                }
             }
         )
     }
@@ -458,9 +565,11 @@ private fun GlobalSearchResultsView(
     query: String,
     isSearching: Boolean,
     channels: List<Channel>,
+    archiveItems: List<ArchiveItem>,
     titles: List<TmdbCatalogEntity>,
     favoriteIds: Set<String>,
     onChannelPlay: (Int) -> Unit,
+    onArchiveClick: (ArchiveItem) -> Unit,
     onToggleFavorite: (String) -> Unit,
     onSelectMedia: (TmdbCatalogEntity) -> Unit
 ) {
@@ -541,9 +650,12 @@ private fun GlobalSearchResultsView(
 
 @Composable
 private fun HomeOverviewContent(
-    freeVodItems: List<Channel>,
-    onFreeVodPlay: (Int) -> Unit,
-    onSeeAllFreeVod: () -> Unit,
+    archiveMovies: List<ArchiveItem>,
+    archiveSeries: List<ArchiveItem>,
+    onArchiveMovieClick: (ArchiveItem) -> Unit,
+    onArchiveSeriesClick: (ArchiveItem) -> Unit,
+    onSeeAllArchiveMovies: () -> Unit,
+    onSeeAllArchiveSeries: () -> Unit,
     channels: List<Channel>,
     movies: List<TmdbCatalogEntity>,
     series: List<TmdbCatalogEntity>,
@@ -661,12 +773,12 @@ private fun HomeOverviewContent(
             }
         }
 
-        if (freeVodItems.isNotEmpty()) {
+        if (archiveMovies.isNotEmpty()) {
             item {
                 SectionHeader(
-                    title = "Películas y Series Gratis (${freeVodItems.size})",
+                    title = "Cine Gratis · Internet Archive (${archiveMovies.size})",
                     actionLabel = "Ver todas",
-                    onAction = onSeeAllFreeVod
+                    onAction = onSeeAllArchiveMovies
                 )
             }
             item {
@@ -674,13 +786,35 @@ private fun HomeOverviewContent(
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    itemsIndexed(freeVodItems.take(24)) { index, vod ->
-                        ChannelCard(
-                            channel = vod,
-                            isFavorite = false,
-                            onClick = { onFreeVodPlay(index) },
-                            onToggleFavorite = {},
-                            modifier = Modifier.width(168.dp)
+                    items(archiveMovies.take(20)) { movie ->
+                        ArchivePosterCard(
+                            item = movie,
+                            onClick = { onArchiveMovieClick(movie) },
+                            modifier = Modifier.width(146.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        if (archiveSeries.isNotEmpty()) {
+            item {
+                SectionHeader(
+                    title = "Series Completas · Internet Archive (${archiveSeries.size})",
+                    actionLabel = "Ver todas",
+                    onAction = onSeeAllArchiveSeries
+                )
+            }
+            item {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    items(archiveSeries.take(20)) { show ->
+                        ArchivePosterCard(
+                            item = show,
+                            onClick = { onArchiveSeriesClick(show) },
+                            modifier = Modifier.width(146.dp)
                         )
                     }
                 }
@@ -690,7 +824,7 @@ private fun HomeOverviewContent(
         if (movies.isNotEmpty()) {
             item {
                 SectionHeader(
-                    title = "Películas (${movies.size})",
+                    title = "Estrenos / Plataformas (${movies.size})",
                     actionLabel = "Ver todas",
                     onAction = onSeeAllMovies
                 )
@@ -714,7 +848,7 @@ private fun HomeOverviewContent(
         if (series.isNotEmpty()) {
             item {
                 SectionHeader(
-                    title = "Series (${series.size})",
+                    title = "Series / Plataformas (${series.size})",
                     actionLabel = "Ver todas",
                     onAction = onSeeAllSeries
                 )
@@ -854,6 +988,153 @@ private fun ChannelCard(
                         fontSize = 10.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ArchiveGridSection(
+    headerText: String,
+    items: List<ArchiveItem>,
+    isLoadingMore: Boolean,
+    onLoadMore: () -> Unit,
+    onSelect: (ArchiveItem) -> Unit
+) {
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(minSize = 148.dp),
+        contentPadding = PaddingValues(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+        modifier = Modifier.fillMaxSize()
+    ) {
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            Text(
+                text = headerText,
+                color = VisionColors.TextPrimary,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+        items(items) { arch ->
+            ArchivePosterCard(item = arch, onClick = { onSelect(arch) })
+        }
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 12.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Button(
+                    onClick = onLoadMore,
+                    enabled = !isLoadingMore,
+                    colors = ButtonDefaults.buttonColors(containerColor = VisionColors.SurfaceElevated),
+                    border = BorderStroke(1.dp, VisionColors.Gold.copy(alpha = 0.6f)),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    if (isLoadingMore) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                            color = VisionColors.Gold
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Cargando más...", color = VisionColors.Gold, fontSize = 13.sp)
+                    } else {
+                        Text("Cargar más títulos", color = VisionColors.Gold, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ArchivePosterCard(
+    item: ArchiveItem,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(14.dp),
+        color = VisionColors.SurfaceCard,
+        border = BorderStroke(1.dp, VisionColors.Border)
+    ) {
+        Column {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(0.74f)
+                    .background(VisionColors.SurfaceElevated)
+            ) {
+                AsyncImage(
+                    model = item.posterUrl,
+                    contentDescription = item.displayTitle,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(6.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(VisionColors.Primary.copy(alpha = 0.9f))
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                ) {
+                    Text(
+                        text = "MP4",
+                        color = Color.White,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                item.displayYear?.let { yr ->
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(6.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(Color.Black.copy(alpha = 0.72f))
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = yr,
+                            color = VisionColors.Gold,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = item.displayTitle,
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    lineHeight = 15.sp
+                )
+                if (item.displayDescription.isNotBlank()) {
+                    Text(
+                        text = item.displayDescription,
+                        color = VisionColors.TextSecondary,
+                        fontSize = 10.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        lineHeight = 13.sp
                     )
                 }
             }
@@ -1047,10 +1328,8 @@ private fun RatingBadgeRow(item: TmdbCatalogEntity, imdbRating: String?) {
 private fun MediaDetailsDialog(
     item: TmdbCatalogEntity,
     imdbRating: String?,
-    trailerUrl: String?,
     providersAr: List<WatchProvider>,
     isLoadingDetails: Boolean,
-    onPlayTrailer: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
     Dialog(
@@ -1121,10 +1400,10 @@ private fun MediaDetailsDialog(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = VisionColors.Gold)
-                            Text("Buscando tráiler y plataformas en Argentina...", color = VisionColors.TextSecondary, fontSize = 11.sp)
+                            Text("Consultando plataformas oficiales en Argentina...", color = VisionColors.TextSecondary, fontSize = 11.sp)
                         }
                     } else if (providersAr.isNotEmpty()) {
-                        Text("Dónde verla completa (oficial):", color = VisionColors.Gold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text("Disponible en (plataformas oficiales):", color = VisionColors.Gold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         Spacer(modifier = Modifier.height(8.dp))
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             items(providersAr) { p ->
@@ -1152,7 +1431,7 @@ private fun MediaDetailsDialog(
                         }
                     } else {
                         Text(
-                            text = "TMDB/OMDb proveen fichas, tráilers y disponibilidad oficial (no incluyen la película completa).",
+                            text = "Ficha informativa de TMDB/OMDb. Para ver películas completas gratis usá las pestañas Cine Gratis y Series Completas.",
                             color = VisionColors.TextSecondary,
                             fontSize = 11.sp
                         )
@@ -1163,17 +1442,6 @@ private fun MediaDetailsDialog(
                         horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        if (!trailerUrl.isNullOrBlank()) {
-                            Button(
-                                onClick = { onPlayTrailer(trailerUrl) },
-                                colors = ButtonDefaults.buttonColors(containerColor = VisionColors.Primary),
-                                shape = RoundedCornerShape(10.dp)
-                            ) {
-                                Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Ver tráiler", fontWeight = FontWeight.Bold)
-                            }
-                        }
                         OutlinedButton(onClick = onDismiss, shape = RoundedCornerShape(10.dp)) {
                             Text("Cerrar", color = Color.White)
                         }
