@@ -14,7 +14,6 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
@@ -34,7 +34,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -64,6 +64,12 @@ import com.vision.tv.data.model.Channel
 import com.vision.tv.ui.theme.VisionColors
 import kotlinx.coroutines.delay
 
+private enum class ActivePlaybackMode {
+    PRIMARY,
+    BACKUP_HLS,
+    YOUTUBE
+}
+
 @OptIn(UnstableApi::class)
 @Composable
 fun PlayerScreen(
@@ -74,38 +80,72 @@ fun PlayerScreen(
     viewModel: PlayerViewModel
 ) {
     val channel = playlist.getOrNull(currentIndex)
-    val url = channel?.url.orEmpty()
+    val channelId = channel?.id.orEmpty()
+    val primaryUrl = channel?.url.orEmpty()
+    val backupUrl = channel?.backupUrl?.takeIf { it.isNotBlank() && it != primaryUrl }
+    val youtubeUrl = channel?.youtubeUrl?.takeIf { it.isNotBlank() }
+        ?: primaryUrl.takeIf { YouTubeHelper.isYouTubeUrl(it) }
     val channelTitle = channel?.name.orEmpty()
     val channelGroup = channel?.group.orEmpty()
     val canZap = playlist.size > 1
-    val isYouTube = remember(url) { YouTubeHelper.isYouTubeUrl(url) }
+
+    var mode by remember(channelId, primaryUrl) {
+        mutableStateOf(
+            if (YouTubeHelper.isYouTubeUrl(primaryUrl)) ActivePlaybackMode.YOUTUBE
+            else ActivePlaybackMode.PRIMARY
+        )
+    }
+
+    val activeUrl = when (mode) {
+        ActivePlaybackMode.PRIMARY -> primaryUrl
+        ActivePlaybackMode.BACKUP_HLS -> backupUrl ?: primaryUrl
+        ActivePlaybackMode.YOUTUBE -> youtubeUrl ?: primaryUrl
+    }
+
     val controllerState by viewModel.playerState.collectAsState()
     val playerFocusRequester = remember { FocusRequester() }
-    var showControls by remember(url) { mutableStateOf(true) }
+    var showControls by remember(channelId, mode) { mutableStateOf(true) }
     var interactionTick by remember { mutableIntStateOf(0) }
 
     val qualityLabel = (controllerState as? PlayerState.Ready)?.qualityLabel.orEmpty()
+
+    LaunchedEffect(controllerState, mode, backupUrl, youtubeUrl) {
+        if (controllerState is PlayerState.Error) {
+            when (mode) {
+                ActivePlaybackMode.PRIMARY -> {
+                    when {
+                        backupUrl != null -> mode = ActivePlaybackMode.BACKUP_HLS
+                        youtubeUrl != null -> mode = ActivePlaybackMode.YOUTUBE
+                    }
+                }
+                ActivePlaybackMode.BACKUP_HLS -> {
+                    if (youtubeUrl != null) mode = ActivePlaybackMode.YOUTUBE
+                }
+                ActivePlaybackMode.YOUTUBE -> Unit
+            }
+        }
+    }
 
     BackHandler {
         viewModel.stop()
         onBack()
     }
 
-    LaunchedEffect(url, showControls, interactionTick) {
+    LaunchedEffect(activeUrl, showControls, interactionTick) {
         if (showControls) {
-            delay(2800)
+            delay(3200)
             showControls = false
         }
     }
 
-    if (isYouTube) {
-        LaunchedEffect(url) {
+    if (mode == ActivePlaybackMode.YOUTUBE && !youtubeUrl.isNullOrBlank()) {
+        LaunchedEffect(youtubeUrl) {
             viewModel.stop()
         }
         YouTubePlayerView(
-            url = url,
+            url = youtubeUrl,
             channelTitle = channelTitle,
-            channelGroup = channelGroup,
+            channelGroup = if (channelGroup.isNotBlank()) "$channelGroup · YouTube en Vivo" else "YouTube en Vivo",
             canZap = canZap,
             onPrevChannel = { onSelectIndex(currentIndex - 1) },
             onNextChannel = { onSelectIndex(currentIndex + 1) },
@@ -117,9 +157,9 @@ fun PlayerScreen(
         return
     }
 
-    LaunchedEffect(url) {
-        if (url.isNotBlank()) {
-            viewModel.play(url)
+    LaunchedEffect(activeUrl) {
+        if (activeUrl.isNotBlank()) {
+            viewModel.play(activeUrl)
         }
         runCatching { playerFocusRequester.requestFocus() }
     }
@@ -145,7 +185,6 @@ fun PlayerScreen(
                             onBack()
                             true
                         }
-
                         NativeKeyEvent.KEYCODE_DPAD_UP,
                         NativeKeyEvent.KEYCODE_CHANNEL_UP -> {
                             if (canZap) {
@@ -153,7 +192,6 @@ fun PlayerScreen(
                                 true
                             } else false
                         }
-
                         NativeKeyEvent.KEYCODE_DPAD_DOWN,
                         NativeKeyEvent.KEYCODE_CHANNEL_DOWN -> {
                             if (canZap) {
@@ -161,7 +199,6 @@ fun PlayerScreen(
                                 true
                             } else false
                         }
-
                         NativeKeyEvent.KEYCODE_DPAD_CENTER,
                         NativeKeyEvent.KEYCODE_ENTER,
                         NativeKeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
@@ -169,16 +206,13 @@ fun PlayerScreen(
                             interactionTick++
                             true
                         }
-
                         else -> {
                             showControls = true
                             interactionTick++
                             false
                         }
                     }
-                } else {
-                    false
-                }
+                } else false
             }
     ) {
         AndroidView(
@@ -189,9 +223,7 @@ fun PlayerScreen(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.MATCH_PARENT
                     )
-                    useController = true
-                    controllerAutoShow = false
-                    controllerShowTimeoutMs = 2800
+                    useController = false
                     keepScreenOn = true
                     isFocusable = false
                     isFocusableInTouchMode = false
@@ -212,7 +244,72 @@ fun PlayerScreen(
             }
         )
 
-        // Barra superior cinematográfica auto-ocultable (desaparece a los 2.8s)
+        if (controllerState is PlayerState.Buffering || controllerState is PlayerState.Retrying) {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = Color.Black.copy(alpha = 0.72f),
+                modifier = Modifier.align(Alignment.Center)
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    CircularProgressIndicator(
+                        color = VisionColors.Gold,
+                        strokeWidth = 2.5.dp,
+                        modifier = Modifier.size(30.dp)
+                    )
+                    Spacer(modifier = Modifier.size(10.dp))
+                    Text(
+                        text = when (controllerState) {
+                            is PlayerState.Retrying -> "Probando señal alternativa..."
+                            else -> if (mode == ActivePlaybackMode.BACKUP_HLS) "Conectando señal respaldo..." else "Conectando en vivo..."
+                        },
+                        color = Color.White,
+                        fontSize = 12.sp
+                    )
+                }
+            }
+        }
+
+        if (controllerState is PlayerState.Error) {
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = VisionColors.Surface.copy(alpha = 0.94f),
+                border = BorderStroke(1.dp, VisionColors.Border),
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(24.dp)
+            ) {
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(Icons.Rounded.ErrorOutline, contentDescription = null, tint = VisionColors.Primary, modifier = Modifier.size(34.dp))
+                    Text("Señal temporalmente caída", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    Text("Este canal no respondió en este momento.", color = VisionColors.TextSecondary, fontSize = 12.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Button(
+                            onClick = { viewModel.play(activeUrl) },
+                            colors = ButtonDefaults.buttonColors(containerColor = VisionColors.Primary)
+                        ) {
+                            Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Reintentar")
+                        }
+                        if (!youtubeUrl.isNullOrBlank()) {
+                            OutlinedButton(onClick = { mode = ActivePlaybackMode.YOUTUBE }) {
+                                Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = VisionColors.Gold, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("YouTube", color = VisionColors.Gold)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         AnimatedVisibility(
             visible = showControls,
             enter = fadeIn(),
@@ -226,20 +323,16 @@ fun PlayerScreen(
                     .fillMaxWidth()
                     .background(
                         Brush.verticalGradient(
-                            colors = listOf(
-                                Color.Black.copy(alpha = 0.85f),
-                                Color.Black.copy(alpha = 0.45f),
-                                Color.Transparent
-                            )
+                            colors = listOf(Color.Black.copy(alpha = 0.85f), Color.Transparent)
                         )
                     )
-                    .padding(horizontal = 18.dp, vertical = 14.dp),
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.weight(1f)
                 ) {
                     Surface(
@@ -248,77 +341,92 @@ fun PlayerScreen(
                             onBack()
                         },
                         shape = RoundedCornerShape(10.dp),
-                        color = VisionColors.SurfaceElevated.copy(alpha = 0.82f),
-                        border = BorderStroke(1.dp, VisionColors.Border.copy(alpha = 0.7f))
+                        color = VisionColors.SurfaceElevated.copy(alpha = 0.85f),
+                        border = BorderStroke(1.dp, VisionColors.Border)
                     ) {
+                        Icon(
+                            imageVector = Icons.Rounded.ArrowBack,
+                            contentDescription = "Volver",
+                            tint = Color.White,
+                            modifier = Modifier.padding(8.dp).size(20.dp)
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = channelTitle,
+                            color = Color.White,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                         Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.ArrowBack,
-                                contentDescription = "Volver",
-                                tint = Color.White,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Text(
-                                text = "Volver",
-                                color = Color.White,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 13.sp
-                            )
-                        }
-                    }
-
-                    Column(modifier = Modifier.weight(1f)) {
-                        if (channelTitle.isNotBlank()) {
-                            Text(
-                                text = channelTitle,
-                                color = Color.White,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
                             Box(
                                 modifier = Modifier
-                                    .size(6.dp)
-                                    .background(VisionColors.LiveRed, CircleShape)
+                                    .size(7.dp)
+                                    .background(VisionColors.Accent, CircleShape)
                             )
                             Text(
-                                text = if (channelGroup.isNotBlank()) "EN VIVO · $channelGroup" else "EN VIVO",
-                                color = VisionColors.TextSecondary,
+                                text = qualityLabel.ifBlank { if (mode == ActivePlaybackMode.BACKUP_HLS) "HD Respaldo" else "HD En Vivo" },
+                                color = VisionColors.Gold,
                                 fontSize = 11.sp,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 1
+                                fontWeight = FontWeight.SemiBold
                             )
-                            if (qualityLabel.isNotBlank()) {
-                                Surface(
-                                    color = VisionColors.Gold.copy(alpha = 0.18f),
-                                    shape = RoundedCornerShape(5.dp),
-                                    border = BorderStroke(0.5.dp, VisionColors.Gold.copy(alpha = 0.55f))
-                                ) {
-                                    Text(
-                                        text = qualityLabel,
-                                        color = VisionColors.Gold,
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
-                                    )
-                                }
-                            }
                         }
                     }
                 }
 
-                if (canZap) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!youtubeUrl.isNullOrBlank()) {
+                    Surface(
+                        onClick = {
+                            interactionTick++
+                            mode = ActivePlaybackMode.YOUTUBE
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                        color = VisionColors.Primary.copy(alpha = 0.92f)
+                    ) {
+                        Text(
+                            text = "YouTube",
+                            color = Color.White,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        if (canZap) {
+            AnimatedVisibility(
+                visible = showControls,
+                enter = fadeIn(),
+                exit = fadeOut(),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.8f))
+                            )
+                        )
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Canal ${currentIndex + 1} / ${playlist.size}",
+                        color = Color.LightGray,
+                        fontSize = 12.sp
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Surface(
                             onClick = {
                                 interactionTick++
@@ -326,21 +434,14 @@ fun PlayerScreen(
                             },
                             shape = RoundedCornerShape(10.dp),
                             color = VisionColors.SurfaceElevated.copy(alpha = 0.85f),
-                            border = BorderStroke(1.dp, VisionColors.Border.copy(alpha = 0.7f))
+                            border = BorderStroke(1.dp, VisionColors.Border)
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.SkipPrevious,
-                                    contentDescription = "Anterior",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Text("Ant.", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                            }
+                            Icon(
+                                imageVector = Icons.Rounded.SkipPrevious,
+                                contentDescription = "Anterior",
+                                tint = Color.White,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp).size(20.dp)
+                            )
                         }
                         Surface(
                             onClick = {
@@ -350,166 +451,16 @@ fun PlayerScreen(
                             shape = RoundedCornerShape(10.dp),
                             color = VisionColors.Primary.copy(alpha = 0.92f)
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Text("Sig.", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                Icon(
-                                    imageVector = Icons.Rounded.SkipNext,
-                                    contentDescription = "Siguiente",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        when (val state = controllerState) {
-            is PlayerState.Buffering -> {
-                if (state.isInitialLoad) {
-                    // Indicador minimalista al cambiar de canal (sin cartel gigante)
-                    Surface(
-                        color = Color.Black.copy(alpha = 0.58f),
-                        shape = RoundedCornerShape(24.dp),
-                        border = BorderStroke(1.dp, VisionColors.Gold.copy(alpha = 0.3f)),
-                        modifier = Modifier.align(Alignment.Center)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                color = VisionColors.Gold,
-                                strokeWidth = 2.dp
-                            )
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Text(
-                                text = channelTitle.ifBlank { "Sincronizando" },
-                                color = Color.White.copy(alpha = 0.92f),
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                            Icon(
+                                imageVector = Icons.Rounded.SkipNext,
+                                contentDescription = "Siguiente",
+                                tint = Color.White,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp).size(20.dp)
                             )
                         }
                     }
-                } else {
-                    // Micro-indicador discreto en esquina durante micro-rebuffers (no tapa la imagen)
-                    CircularProgressIndicator(
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(20.dp)
-                            .size(18.dp),
-                        color = VisionColors.Gold.copy(alpha = 0.85f),
-                        strokeWidth = 2.dp
-                    )
                 }
             }
-
-            is PlayerState.Retrying -> {
-                Surface(
-                    color = Color.Black.copy(alpha = 0.72f),
-                    shape = RoundedCornerShape(24.dp),
-                    border = BorderStroke(1.dp, VisionColors.Primary.copy(alpha = 0.45f)),
-                    modifier = Modifier.align(Alignment.Center)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(16.dp),
-                            color = VisionColors.Primary,
-                            strokeWidth = 2.dp
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text(
-                            text = "Reconectando (${state.attempt}/${state.max})",
-                            color = Color.White,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium
-                        )
-                    }
-                }
-            }
-
-            is PlayerState.Error -> {
-                Surface(
-                    color = VisionColors.SurfaceElevated.copy(alpha = 0.96f),
-                    shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(1.dp, VisionColors.Border),
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .padding(24.dp)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.ErrorOutline,
-                            contentDescription = null,
-                            tint = VisionColors.Primary,
-                            modifier = Modifier.size(32.dp)
-                        )
-                        Text(
-                            text = "Señal no disponible en este momento",
-                            color = VisionColors.TextPrimary,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = state.code,
-                            color = VisionColors.TextSecondary,
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Button(
-                                onClick = { viewModel.play(url) },
-                                shape = RoundedCornerShape(10.dp),
-                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = VisionColors.Gold, contentColor = Color.Black)
-                            ) {
-                                Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Reintentar", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                            }
-                            if (canZap) {
-                                Button(
-                                    onClick = { onSelectIndex(currentIndex + 1) },
-                                    shape = RoundedCornerShape(10.dp),
-                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                                    colors = ButtonDefaults.buttonColors(containerColor = VisionColors.Primary, contentColor = Color.White)
-                                ) {
-                                    Text("Siguiente", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                                    Spacer(Modifier.width(4.dp))
-                                    Icon(Icons.Rounded.SkipNext, contentDescription = null, modifier = Modifier.size(16.dp))
-                                }
-                            }
-                            Button(
-                                onClick = {
-                                    viewModel.stop()
-                                    onBack()
-                                },
-                                shape = RoundedCornerShape(10.dp),
-                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = VisionColors.SurfaceCard, contentColor = Color.White)
-                            ) {
-                                Text("Volver", fontSize = 13.sp)
-                            }
-                        }
-                    }
-                }
-            }
-
-            else -> Unit
         }
     }
 }

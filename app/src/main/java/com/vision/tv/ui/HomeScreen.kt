@@ -123,7 +123,7 @@ fun HomeScreen(
             AuraSection.SPORTS -> matchingChannels.filter { it.matchesCategory("sport", "deporte") }
             AuraSection.FAVORITES -> matchingChannels.filter { state.favoriteIds.contains(it.id) }
             AuraSection.MOVIES -> matchingChannels.filter { it.matchesCategory("movie", "cine", "película", "pelicula") }
-            AuraSection.SERIES -> matchingChannels.filter { it.matchesCategory("series", "entertainment", "novela", "comedy") }
+            AuraSection.SERIES -> matchingChannels.filter { it.matchesCategory("series", "entertainment", "streaming", "cultura", "infantil") }
         }
     }
 
@@ -743,12 +743,12 @@ private fun ChannelCard(
                             modifier = Modifier
                                 .size(7.dp)
                                 .clip(CircleShape)
-                                .background(VisionColors.Accent)
+                                .background(if (channel.sourceType.equals("youtube", ignoreCase = true) || channel.url.contains("youtube.com", ignoreCase = true)) VisionColors.Gold else VisionColors.Accent)
                         )
                         Spacer(modifier = Modifier.width(5.dp))
                         Text(
-                            text = "EN VIVO",
-                            color = VisionColors.Accent,
+                            text = if (channel.sourceType.equals("youtube", ignoreCase = true) || channel.url.contains("youtube.com", ignoreCase = true)) "YT VIVO" else "HD VIVO",
+                            color = if (channel.sourceType.equals("youtube", ignoreCase = true) || channel.url.contains("youtube.com", ignoreCase = true)) VisionColors.Gold else VisionColors.Accent,
                             fontSize = 9.sp,
                             fontWeight = FontWeight.Bold
                         )

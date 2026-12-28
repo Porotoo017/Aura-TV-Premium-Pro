@@ -18,6 +18,7 @@ import javax.inject.Singleton
 
 data class SourcesPayload(
     @SerializedName("source") val source: String? = null,
+    @SerializedName("mode") val mode: String? = null,
     @SerializedName("updated_at") val updatedAt: String? = null,
     @SerializedName("channels") val channels: List<SourceChannel> = emptyList()
 )
@@ -28,6 +29,9 @@ data class SourceChannel(
     @SerializedName("country") val country: String? = null,
     @SerializedName("logoUrl") val logoUrl: String? = null,
     @SerializedName("url") val url: String,
+    @SerializedName("backup_url") val backupUrl: String? = null,
+    @SerializedName("youtube_url") val youtubeUrl: String? = null,
+    @SerializedName("source_type") val sourceType: String? = "hls",
     @SerializedName("category") val category: String? = null,
     @SerializedName("quality") val quality: String? = null,
     @SerializedName("status") val status: String? = "unknown",
@@ -50,18 +54,36 @@ class SourcesRepository @Inject constructor(
         withContext(Dispatchers.IO) {
             val payload = loadPayload(forceRefresh)
             payload.channels
-                .filter { it.url.startsWith("http://") || it.url.startsWith("https://") }
-                .sortedWith(
-                    compareBy<SourceChannel> { if (it.status.equals("online", ignoreCase = true)) 0 else 1 }
-                        .thenBy { it.name.lowercase() }
-                )
+                .filter { ch ->
+                    val hasValidUrl = ch.url.startsWith("http://") || ch.url.startsWith("https://")
+                    val hasPlayableFallback = !ch.youtubeUrl.isNullOrBlank() || !ch.backupUrl.isNullOrBlank()
+                    val isOnline = ch.status.equals("online", ignoreCase = true) || ch.status.equals("unknown", ignoreCase = true)
+                    hasValidUrl && (isOnline || hasPlayableFallback)
+                }
                 .map { ch ->
+                    val isHlsDead = ch.status.equals("offline", ignoreCase = true)
+                    val resolvedUrl = if (isHlsDead && !ch.youtubeUrl.isNullOrBlank()) {
+                        ch.youtubeUrl
+                    } else {
+                        ch.url
+                    }
+                    val resolvedType = if (
+                        resolvedUrl.contains("youtube.com", ignoreCase = true) ||
+                        resolvedUrl.contains("youtu.be", ignoreCase = true)
+                    ) {
+                        "youtube"
+                    } else {
+                        ch.sourceType ?: "hls"
+                    }
                     Channel(
                         id = ch.id,
                         name = ch.name,
-                        url = ch.url,
+                        url = resolvedUrl,
                         logoUrl = ch.logoUrl,
-                        group = ch.category ?: "General"
+                        group = ch.category ?: "Aire Nacional",
+                        backupUrl = ch.backupUrl?.takeIf { it != resolvedUrl },
+                        youtubeUrl = ch.youtubeUrl,
+                        sourceType = resolvedType
                     )
                 }
         }
@@ -71,13 +93,15 @@ class SourcesRepository @Inject constructor(
             try {
                 val channels = loadChannels(forceRefresh)
                 if (channels.isNotEmpty()) {
+                    // Limpiar canales provinciales viejos antes de insertar la grilla nacional curada
+                    channelDao.deleteAll()
                     channelDao.insertAll(channels)
                 }
                 Result.success(channels.size)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Timber.e(e, "Error guardando canales de sources.json en Room")
+                Timber.e(e, "Error guardando canales nacionales de sources.json en Room")
                 Result.failure(e)
             }
         }
@@ -90,20 +114,17 @@ class SourcesRepository @Inject constructor(
             readCacheOrNull()?.let { return it }
         }
 
-        // 1. Intentar descarga remota desde GitHub Raw
         fetchRemoteJson()?.let { json ->
             parsePayloadOrNull(json)?.let { parsed ->
-                if (parsed.channels.isNotEmpty()) {
+                if (parsed.channels.isNotEmpty() && parsed.mode == "national_ar_only") {
                     writeCache(json)
                     return parsed
                 }
             }
         }
 
-        // 2. Fallback: caché local (aunque haya expirado)
-        readCacheOrNull()?.let { return it }
+        readCacheOrNull()?.takeIf { it.mode == "national_ar_only" }?.let { return it }
 
-        // 3. Fallback final: sources.json empaquetado en el APK
         return readBundledAsset()
     }
 
@@ -158,10 +179,10 @@ class SourcesRepository @Inject constructor(
     companion object {
         const val REMOTE_SOURCES_URL =
             "https://raw.githubusercontent.com/Porotoo017/Aura-TV-Premium-Pro/main/app/src/main/assets/sources.json"
-        const val CACHE_TTL_MS = 60L * 60L * 1000L // 1 hora
+        const val CACHE_TTL_MS = 60L * 60L * 1000L
         private const val ASSET_FILE_NAME = "sources.json"
-        private const val CACHE_FILE_NAME = "sources_cache.json"
+        private const val CACHE_FILE_NAME = "sources_national_cache.json"
         private const val PREFS_NAME = "sources_cache_prefs"
-        private const val KEY_LAST_FETCH = "last_fetch_ms"
+        private const val KEY_LAST_FETCH = "last_fetch_national_ms"
     }
 }

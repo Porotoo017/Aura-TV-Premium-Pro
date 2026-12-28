@@ -76,7 +76,7 @@ object YouTubeHelper {
     private val canonicalRegex = Regex("""rel="canonical"\s+href="https://(?:www|m)\.youtube\.com/watch\?v=([a-zA-Z0-9_-]{11})"""")
     private val htmlVideoIdRegex = Regex("\"videoId\":\"([a-zA-Z0-9_-]{11})\"")
 
-    private const val APP_ORIGIN = "https://velotv.app"
+    private const val APP_ORIGIN = "https://auratv.app"
     const val DESKTOP_CHROME_UA =
         "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
@@ -502,7 +502,7 @@ fun YouTubePlayerView(
                             when (target) {
                                 is YouTubeTarget.EmbedVideo -> {
                                     loadDataWithBaseURL(
-                                        "https://velotv.app/",
+                                        "https://auratv.app/",
                                         YouTubeHelper.buildEmbedHtml(target.videoId),
                                         "text/html",
                                         "utf-8",

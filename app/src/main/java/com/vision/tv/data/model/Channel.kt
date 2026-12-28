@@ -9,5 +9,8 @@ data class Channel(
     val name: String,
     val url: String,
     val logoUrl: String? = null,
-    val group: String? = null
+    val group: String? = null,
+    val backupUrl: String? = null,
+    val youtubeUrl: String? = null,
+    val sourceType: String? = "hls"
 )

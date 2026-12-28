@@ -172,10 +172,7 @@ class HomeViewModel @Inject constructor(
             val syncRes = runCatching { sourcesRepository.syncIntoDatabase(forceRefresh = forceRefresh) }
                 .getOrElse { Result.failure(it) }
 
-            val loadedCount = syncRes.getOrDefault(0)
-            if (loadedCount == 0 && _state.value.channels.isEmpty()) {
-                runCatching { catalogRepository.syncLiveChannels("AR") }
-            }
+            syncRes.onFailure { err -> Timber.w(err, "No se pudo actualizar sources.json nacional") }
 
             if (forceRefresh) {
                 moviesPage = 5
