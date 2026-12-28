@@ -413,8 +413,15 @@ class CatalogRepository @Inject constructor(
     suspend fun resolveArchiveStreamUrl(identifier: String): String? =
         archiveRepository.resolveStreamUrl(identifier)
 
-    fun buildArchiveSearchQuery(rawQuery: String, seriesOnly: Boolean = false): String =
-        archiveRepository.buildFreeSearchQuery(rawQuery = rawQuery, seriesOnly = seriesOnly)
+    fun buildArchiveSearchQuery(
+        rawQuery: String,
+        seriesOnly: Boolean = false,
+        year: String? = null
+    ): String = archiveRepository.buildFreeSearchQuery(
+        rawQuery = rawQuery,
+        seriesOnly = seriesOnly,
+        year = year
+    )
 
     companion object {
         private const val INITIAL_PAGES = 5

@@ -95,7 +95,11 @@ class ArchiveRepository @Inject constructor(
         }
     }
 
-    fun buildFreeSearchQuery(rawQuery: String, seriesOnly: Boolean = false): String {
+    fun buildFreeSearchQuery(
+        rawQuery: String,
+        seriesOnly: Boolean = false,
+        year: String? = null
+    ): String {
         val sanitized = rawQuery.trim().replace("\"", "").replace(Regex("[()]+"), " ")
         if (sanitized.isBlank()) {
             return if (seriesOnly) ArchiveApi.DEFAULT_SERIES_QUERY else ArchiveApi.DEFAULT_MOVIES_QUERY
@@ -105,7 +109,9 @@ class ArchiveRepository @Inject constructor(
         } else {
             "(collection:feature_films OR subject:movie OR subject:pelicula)"
         }
-        return "mediatype:movies AND $scope AND (title:(\"$sanitized\") OR description:(\"$sanitized\"))"
+        val cleanYear = year?.trim()?.takeIf { it.length == 4 && it.all(Char::isDigit) }
+        val yearClause = if (cleanYear != null) " AND year:$cleanYear" else ""
+        return "mediatype:movies AND $scope AND (title:(\"$sanitized\") OR description:(\"$sanitized\"))$yearClause"
     }
 
     companion object {

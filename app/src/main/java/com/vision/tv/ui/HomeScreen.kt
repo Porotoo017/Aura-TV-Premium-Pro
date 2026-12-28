@@ -316,7 +316,7 @@ fun HomeScreen(
 
         // Contenido principal
         when {
-            isGlobalSearchActive -> {
+            isGlobalSearchActive && activeSection != AuraSection.ARCHIVE_MOVIES && activeSection != AuraSection.ARCHIVE_SERIES -> {
                 val combinedArchive = (state.archiveSearchMovies + state.archiveSearchSeries).distinctBy { it.identifier }
                 GlobalSearchResultsView(
                     query = query,
@@ -378,24 +378,42 @@ fun HomeScreen(
             }
 
             activeSection == AuraSection.ARCHIVE_MOVIES -> {
-                if (state.isLoadingArchiveMovies && state.archiveMovies.isEmpty()) {
+                val displayMovies = if (isGlobalSearchActive) state.archiveSearchMovies else state.archiveMovies
+                if ((isGlobalSearchActive && state.isSearching) || (!isGlobalSearchActive && state.isLoadingArchiveMovies && displayMovies.isEmpty())) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             CircularProgressIndicator(color = VisionColors.Gold)
                             Spacer(modifier = Modifier.height(10.dp))
-                            Text("Cargando películas completas de Internet Archive...", color = VisionColors.TextSecondary, fontSize = 13.sp)
+                            Text(
+                                if (isGlobalSearchActive) "Buscando '$query' en Internet Archive..."
+                                else "Cargando películas completas de Internet Archive...",
+                                color = VisionColors.TextSecondary,
+                                fontSize = 13.sp
+                            )
                         }
                     }
-                } else if (state.archiveMovies.isEmpty()) {
+                } else if (displayMovies.isEmpty()) {
                     EmptySectionState(
-                        message = "No se pudieron cargar películas de Internet Archive. Tocá Actualizar para reintentar.",
-                        onRetry = { viewModel.refreshCatalog(forceRefresh = true) }
+                        message = if (isGlobalSearchActive) {
+                            "No encontramos películas gratis en Internet Archive para '$query'."
+                        } else {
+                            "No se pudieron cargar películas de Internet Archive. Tocá Actualizar para reintentar."
+                        },
+                        onRetry = {
+                            if (isGlobalSearchActive) viewModel.updateSearchQuery(query)
+                            else viewModel.refreshCatalog(forceRefresh = true)
+                        }
                     )
                 } else {
                     ArchiveGridSection(
-                        headerText = "Cine Gratis · Internet Archive (${state.archiveMovies.size})",
-                        items = state.archiveMovies,
-                        isLoadingMore = state.isLoadingMoreArchiveMovies,
+                        headerText = if (isGlobalSearchActive) {
+                            "Cine Gratis · Internet Archive: '$query' (${displayMovies.size})"
+                        } else {
+                            "Cine Gratis · Internet Archive (${displayMovies.size})"
+                        },
+                        items = displayMovies,
+                        isLoadingMore = !isGlobalSearchActive && state.isLoadingMoreArchiveMovies,
+                        showLoadMore = !isGlobalSearchActive,
                         onLoadMore = { viewModel.loadMoreArchiveMovies() },
                         onSelect = { item ->
                             viewModel.playArchiveItem(item, "Cine Gratis") { ch ->
@@ -407,24 +425,42 @@ fun HomeScreen(
             }
 
             activeSection == AuraSection.ARCHIVE_SERIES -> {
-                if (state.isLoadingArchiveSeries && state.archiveSeries.isEmpty()) {
+                val displaySeries = if (isGlobalSearchActive) state.archiveSearchSeries else state.archiveSeries
+                if ((isGlobalSearchActive && state.isSearching) || (!isGlobalSearchActive && state.isLoadingArchiveSeries && displaySeries.isEmpty())) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             CircularProgressIndicator(color = VisionColors.Gold)
                             Spacer(modifier = Modifier.height(10.dp))
-                            Text("Cargando series completas de Internet Archive...", color = VisionColors.TextSecondary, fontSize = 13.sp)
+                            Text(
+                                if (isGlobalSearchActive) "Buscando '$query' en Internet Archive..."
+                                else "Cargando series completas de Internet Archive...",
+                                color = VisionColors.TextSecondary,
+                                fontSize = 13.sp
+                            )
                         }
                     }
-                } else if (state.archiveSeries.isEmpty()) {
+                } else if (displaySeries.isEmpty()) {
                     EmptySectionState(
-                        message = "No se pudieron cargar series de Internet Archive. Tocá Actualizar para reintentar.",
-                        onRetry = { viewModel.refreshCatalog(forceRefresh = true) }
+                        message = if (isGlobalSearchActive) {
+                            "No encontramos series gratis en Internet Archive para '$query'."
+                        } else {
+                            "No se pudieron cargar series de Internet Archive. Tocá Actualizar para reintentar."
+                        },
+                        onRetry = {
+                            if (isGlobalSearchActive) viewModel.updateSearchQuery(query)
+                            else viewModel.refreshCatalog(forceRefresh = true)
+                        }
                     )
                 } else {
                     ArchiveGridSection(
-                        headerText = "Series Completas · Internet Archive (${state.archiveSeries.size})",
-                        items = state.archiveSeries,
-                        isLoadingMore = state.isLoadingMoreArchiveSeries,
+                        headerText = if (isGlobalSearchActive) {
+                            "Series Completas · Internet Archive: '$query' (${displaySeries.size})"
+                        } else {
+                            "Series Completas · Internet Archive (${displaySeries.size})"
+                        },
+                        items = displaySeries,
+                        isLoadingMore = !isGlobalSearchActive && state.isLoadingMoreArchiveSeries,
+                        showLoadMore = !isGlobalSearchActive,
                         onLoadMore = { viewModel.loadMoreArchiveSeries() },
                         onSelect = { item ->
                             viewModel.playArchiveItem(item, "Series Completas") { ch ->
@@ -510,6 +546,14 @@ fun HomeScreen(
             imdbRating = state.selectedImdbRating ?: item.imdbRating,
             providersAr = state.selectedProvidersAr,
             isLoadingDetails = state.isLoadingDetails,
+            onSearchFreeInArchive = {
+                val providersSnapshot = state.selectedProvidersAr
+                selectedMedia = null
+                viewModel.clearSelectedMediaDetails()
+                viewModel.searchAndPlayInArchive(item, providersSnapshot) { ch ->
+                    onChannelClick(listOf(ch), 0)
+                }
+            },
             onDismiss = {
                 selectedMedia = null
                 viewModel.clearSelectedMediaDetails()
@@ -531,7 +575,7 @@ fun HomeScreen(
                 ) {
                     CircularProgressIndicator(color = VisionColors.Gold, modifier = Modifier.size(26.dp))
                     Text(
-                        text = "Preparando video MP4...",
+                        text = "Buscando versión gratis en Internet Archive...",
                         color = Color.White,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold
@@ -546,7 +590,7 @@ fun HomeScreen(
             onDismissRequest = { viewModel.clearStreamError() },
             containerColor = VisionColors.Surface,
             title = {
-                Text("Sin video disponible", color = Color.White, fontWeight = FontWeight.Bold)
+                Text(state.streamErrorTitle, color = Color.White, fontWeight = FontWeight.Bold)
             },
             text = {
                 Text(msg, color = VisionColors.TextSecondary, fontSize = 13.sp)
@@ -1000,6 +1044,7 @@ private fun ArchiveGridSection(
     headerText: String,
     items: List<ArchiveItem>,
     isLoadingMore: Boolean,
+    showLoadMore: Boolean = true,
     onLoadMore: () -> Unit,
     onSelect: (ArchiveItem) -> Unit
 ) {
@@ -1021,30 +1066,32 @@ private fun ArchiveGridSection(
         items(items) { arch ->
             ArchivePosterCard(item = arch, onClick = { onSelect(arch) })
         }
-        item(span = { GridItemSpan(maxLineSpan) }) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 12.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Button(
-                    onClick = onLoadMore,
-                    enabled = !isLoadingMore,
-                    colors = ButtonDefaults.buttonColors(containerColor = VisionColors.SurfaceElevated),
-                    border = BorderStroke(1.dp, VisionColors.Gold.copy(alpha = 0.6f)),
-                    shape = RoundedCornerShape(12.dp)
+        if (showLoadMore) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 12.dp),
+                    contentAlignment = Alignment.Center
                 ) {
-                    if (isLoadingMore) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(16.dp),
-                            strokeWidth = 2.dp,
-                            color = VisionColors.Gold
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Cargando más...", color = VisionColors.Gold, fontSize = 13.sp)
-                    } else {
-                        Text("Cargar más títulos", color = VisionColors.Gold, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Button(
+                        onClick = onLoadMore,
+                        enabled = !isLoadingMore,
+                        colors = ButtonDefaults.buttonColors(containerColor = VisionColors.SurfaceElevated),
+                        border = BorderStroke(1.dp, VisionColors.Gold.copy(alpha = 0.6f)),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        if (isLoadingMore) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                                color = VisionColors.Gold
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Cargando más...", color = VisionColors.Gold, fontSize = 13.sp)
+                        } else {
+                            Text("Cargar más títulos", color = VisionColors.Gold, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
             }
@@ -1330,6 +1377,7 @@ private fun MediaDetailsDialog(
     imdbRating: String?,
     providersAr: List<WatchProvider>,
     isLoadingDetails: Boolean,
+    onSearchFreeInArchive: () -> Unit,
     onDismiss: () -> Unit
 ) {
     Dialog(
@@ -1437,13 +1485,34 @@ private fun MediaDetailsDialog(
                         )
                     }
                     Spacer(modifier = Modifier.height(16.dp))
-                    Row(
+                    Column(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        OutlinedButton(onClick = onDismiss, shape = RoundedCornerShape(10.dp)) {
-                            Text("Cerrar", color = Color.White)
+                        Button(
+                            onClick = onSearchFreeInArchive,
+                            enabled = !isLoadingDetails,
+                            colors = ButtonDefaults.buttonColors(containerColor = VisionColors.Primary),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Buscar versión gratis en Internet Archive",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End
+                        ) {
+                            OutlinedButton(onClick = onDismiss, shape = RoundedCornerShape(10.dp)) {
+                                Text("Cerrar", color = Color.White)
+                            }
                         }
                     }
                 }

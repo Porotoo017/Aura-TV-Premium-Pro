@@ -32,6 +32,7 @@ data class HomeUiState(
     val isLoadingMoreArchiveMovies: Boolean = false,
     val isLoadingMoreArchiveSeries: Boolean = false,
     val isResolvingStream: Boolean = false,
+    val streamErrorTitle: String = "Sin video disponible",
     val streamError: String? = null,
     val error: String? = null,
     val channels: List<Channel> = emptyList(),
@@ -201,6 +202,7 @@ class HomeViewModel @Inject constructor(
                 _state.update {
                     it.copy(
                         isResolvingStream = false,
+                        streamErrorTitle = "Sin video disponible",
                         streamError = "Sin video disponible para \"${item.displayTitle}\". Probá otro título."
                     )
                 }
@@ -222,12 +224,88 @@ class HomeViewModel @Inject constructor(
         }
     }
 
+    fun searchAndPlayInArchive(
+        item: TmdbCatalogEntity,
+        providersAr: List<WatchProvider>,
+        onReady: (Channel) -> Unit
+    ) {
+        if (_state.value.isResolvingStream) return
+        val isSeries = item.mediaType == "tv"
+        val year = item.releaseDate?.take(4)?.takeIf { it.length == 4 && it.all(Char::isDigit) }
+        _state.update { it.copy(isResolvingStream = true, streamError = null) }
+        viewModelScope.launch {
+            val queries = buildList {
+                if (year != null) {
+                    add(catalogRepository.buildArchiveSearchQuery(item.title, seriesOnly = isSeries, year = year))
+                }
+                add(catalogRepository.buildArchiveSearchQuery(item.title, seriesOnly = isSeries, year = null))
+            }.distinct()
+
+            var foundChannel: Channel? = null
+            for (q in queries) {
+                val candidates = runCatching {
+                    if (isSeries) catalogRepository.getArchiveSeries(query = q, page = 1, rows = 10)
+                    else catalogRepository.getArchiveMovies(query = q, page = 1, rows = 10)
+                }.getOrDefault(emptyList())
+
+                for (candidate in candidates.take(3)) {
+                    val streamUrl = runCatching {
+                        catalogRepository.resolveArchiveStreamUrl(candidate.identifier)
+                    }.getOrNull()
+                    if (!streamUrl.isNullOrBlank()) {
+                        foundChannel = Channel(
+                            id = "archive_${candidate.identifier}",
+                            name = candidate.displayTitle,
+                            url = streamUrl,
+                            logoUrl = candidate.posterUrl,
+                            group = if (isSeries) "Series Completas" else "Cine Gratis",
+                            backupUrl = null,
+                            youtubeUrl = null,
+                            sourceType = "archive"
+                        )
+                        break
+                    }
+                }
+                if (foundChannel != null) break
+            }
+
+            if (foundChannel != null) {
+                _state.update { it.copy(isResolvingStream = false) }
+                onReady(foundChannel)
+            } else {
+                val label = if (isSeries) "serie" else "película"
+                val platformNames = providersAr
+                    .map { it.providerName.trim() }
+                    .filter { it.isNotBlank() }
+                    .distinct()
+                    .take(3)
+                    .joinToString(", ")
+                val msg = if (platformNames.isNotBlank()) {
+                    "Esta $label no está disponible gratis en Internet Archive. Está disponible en $platformNames."
+                } else {
+                    "Esta $label no está disponible gratis en Internet Archive. No figura en plataformas oficiales de tu región."
+                }
+                _state.update {
+                    it.copy(
+                        isResolvingStream = false,
+                        streamErrorTitle = "No disponible gratis",
+                        streamError = msg
+                    )
+                }
+            }
+        }
+    }
+
     fun clearStreamError() {
-        _state.update { it.copy(streamError = null) }
+        _state.update { it.copy(streamError = null, streamErrorTitle = "Sin video disponible") }
     }
 
     fun selectSection(sectionName: String) {
         _state.update { it.copy(activeSectionName = sectionName) }
+        val activeQuery = _state.value.searchQuery.trim()
+        if (activeQuery.length >= 2) {
+            updateSearchQuery(activeQuery)
+        }
     }
 
     fun updateSearchQuery(query: String) {
@@ -245,25 +323,58 @@ class HomeViewModel @Inject constructor(
             }
             return
         }
+        val activeSection = _state.value.activeSectionName
         _state.update { it.copy(isSearching = true) }
         searchJob = viewModelScope.launch {
             delay(350)
-            val archiveMovQuery = catalogRepository.buildArchiveSearchQuery(trimmed, seriesOnly = false)
-            val archiveSerQuery = catalogRepository.buildArchiveSearchQuery(trimmed, seriesOnly = true)
-            val remoteResults = runCatching { catalogRepository.searchAll(trimmed) }
-                .getOrDefault(emptyList())
-            val archMovies = runCatching { catalogRepository.getArchiveMovies(query = archiveMovQuery, page = 1, rows = 24) }
-                .getOrDefault(emptyList())
-            val archSeries = runCatching { catalogRepository.getArchiveSeries(query = archiveSerQuery, page = 1, rows = 24) }
-                .getOrDefault(emptyList())
-            if (_state.value.searchQuery.trim() == trimmed) {
-                _state.update {
-                    it.copy(
-                        isSearching = false,
-                        searchResults = remoteResults,
-                        archiveSearchMovies = archMovies,
-                        archiveSearchSeries = archSeries
-                    )
+            when (activeSection) {
+                "ARCHIVE_MOVIES" -> {
+                    val archiveMovQuery = catalogRepository.buildArchiveSearchQuery(trimmed, seriesOnly = false)
+                    val archMovies = runCatching {
+                        catalogRepository.getArchiveMovies(query = archiveMovQuery, page = 1, rows = 40)
+                    }.getOrDefault(emptyList())
+                    if (_state.value.searchQuery.trim() == trimmed) {
+                        _state.update {
+                            it.copy(
+                                isSearching = false,
+                                archiveSearchMovies = archMovies
+                            )
+                        }
+                    }
+                }
+                "ARCHIVE_SERIES" -> {
+                    val archiveSerQuery = catalogRepository.buildArchiveSearchQuery(trimmed, seriesOnly = true)
+                    val archSeries = runCatching {
+                        catalogRepository.getArchiveSeries(query = archiveSerQuery, page = 1, rows = 40)
+                    }.getOrDefault(emptyList())
+                    if (_state.value.searchQuery.trim() == trimmed) {
+                        _state.update {
+                            it.copy(
+                                isSearching = false,
+                                archiveSearchSeries = archSeries
+                            )
+                        }
+                    }
+                }
+                else -> {
+                    val archiveMovQuery = catalogRepository.buildArchiveSearchQuery(trimmed, seriesOnly = false)
+                    val archiveSerQuery = catalogRepository.buildArchiveSearchQuery(trimmed, seriesOnly = true)
+                    val remoteResults = runCatching { catalogRepository.searchAll(trimmed) }
+                        .getOrDefault(emptyList())
+                    val archMovies = runCatching { catalogRepository.getArchiveMovies(query = archiveMovQuery, page = 1, rows = 24) }
+                        .getOrDefault(emptyList())
+                    val archSeries = runCatching { catalogRepository.getArchiveSeries(query = archiveSerQuery, page = 1, rows = 24) }
+                        .getOrDefault(emptyList())
+                    if (_state.value.searchQuery.trim() == trimmed) {
+                        _state.update {
+                            it.copy(
+                                isSearching = false,
+                                searchResults = remoteResults,
+                                archiveSearchMovies = archMovies,
+                                archiveSearchSeries = archSeries
+                            )
+                        }
+                    }
                 }
             }
         }
