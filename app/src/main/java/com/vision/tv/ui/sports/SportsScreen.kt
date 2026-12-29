@@ -194,6 +194,12 @@ fun SportsScreen(
             }
         }
 
+        // Tarjeta destacada oficial LPF Play (Fútbol Argentino / Ascenso)
+        LpfPlayBannerCard(
+            onClick = { openLpfPlay(context) },
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+        )
+
         // Filtros horizontales de estado
         LazyRow(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
@@ -786,6 +792,107 @@ private fun openOfficialPlatform(context: Context, option: OfficialPlatformOptio
         Toast.makeText(
             context,
             "No hay app ni navegador disponible para abrir ${option.name}",
+            Toast.LENGTH_SHORT
+        ).show()
+    }
+}
+
+private const val LPF_PLAY_PACKAGE_OFFICIAL = "com.univtec.lpf.app"
+private const val LPF_PLAY_PACKAGE_FALLBACK = "ar.gob.afa.lpfplay"
+private const val LPF_PLAY_WEB_URL = "https://www.lpfplay.com.ar"
+
+@Composable
+private fun LpfPlayBannerCard(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var focused by remember { mutableStateOf(false) }
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = if (focused) Color(0xFF16324F) else Color(0xFF10243A),
+        border = BorderStroke(
+            width = if (focused) 2.dp else 1.dp,
+            color = if (focused) VisionColors.BorderFocused else Color(0xFF2D6CA2)
+        ),
+        modifier = modifier
+            .fillMaxWidth()
+            .onFocusChanged { focused = it.isFocused }
+            .focusable()
+            .clickable(onClick = onClick)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFF74ACDF).copy(alpha = 0.22f))
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.SportsSoccer,
+                        contentDescription = null,
+                        tint = Color(0xFF74ACDF),
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = "Ver Fútbol Argentino (LPF Play)",
+                        color = Color.White,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "Fútbol de ascenso gratis y legal. Requiere tener instalada LPF Play en la TV.",
+                        color = Color(0xFFCBD5E1),
+                        fontSize = 11.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            Spacer(Modifier.width(10.dp))
+            Icon(
+                imageVector = Icons.Rounded.OpenInNew,
+                contentDescription = "Abrir LPF Play",
+                tint = VisionColors.Gold,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+    }
+}
+
+private fun openLpfPlay(context: Context) {
+    val candidates = listOf(LPF_PLAY_PACKAGE_OFFICIAL, LPF_PLAY_PACKAGE_FALLBACK)
+    for (pkg in candidates) {
+        val launchIntent = runCatching { context.packageManager.getLaunchIntentForPackage(pkg) }.getOrNull()
+        if (launchIntent != null) {
+            launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (runCatching { context.startActivity(launchIntent) }.isSuccess) {
+                return
+            }
+        }
+    }
+    val webIntent = Intent(Intent.ACTION_VIEW, Uri.parse(LPF_PLAY_WEB_URL)).apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    if (runCatching { context.startActivity(webIntent) }.isFailure) {
+        Toast.makeText(
+            context,
+            "No se pudo abrir LPF Play ni el navegador. Instalala desde Google Play.",
             Toast.LENGTH_SHORT
         ).show()
     }

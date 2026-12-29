@@ -27,6 +27,8 @@
         <package android:name="com.directv.directvgo" />
         <package android:name="com.nbaimd.gametime.nba2011" />
         <package android:name="com.ufc.mobile" />
+        <package android:name="com.univtec.lpf.app" />
+        <package android:name="ar.gob.afa.lpfplay" />
     </queries>
 
     <application
