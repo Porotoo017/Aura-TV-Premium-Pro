@@ -1,14 +1,15 @@
 package com.vision.tv.data
 
 import android.content.Context
+import com.google.gson.Gson
+import com.google.gson.annotations.SerializedName
+import com.google.gson.reflect.TypeToken
 import com.vision.tv.data.model.Channel
-import com.vision.tv.data.remote.EspnCompetition
-import com.vision.tv.data.remote.EspnEvent
-import com.vision.tv.data.remote.EspnStatus
 import com.vision.tv.data.remote.SportCategory
 import com.vision.tv.data.remote.SportEvent
 import com.vision.tv.data.remote.SportEventStatus
-import com.vision.tv.data.remote.SportsApi
+import com.vision.tv.data.remote.SportSource
+import com.vision.tv.data.remote.StreamHeadersRegistry
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -19,56 +20,51 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import timber.log.Timber
 import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/**
+ * Repositorio 24/7 para la pestaña Deportes.
+ *
+ * Estado de verificación de las 4 URLs (29/12/2026):
+ * 1) https://iqbal8846.github.io/sports-iptv/output/matches.json -> HTTP 200 OK (154 eventos)
+ * 2) https://raw.githubusercontent.com/tvstreamindonesia/AutoUpdate/main/live_only.m3u -> HTTP 200 OK
+ * 3) https://raw.githubusercontent.com/xr3ed/xr3ed-tv/main/xr3edtv-liveevent.m3u -> HTTP 404 Not Found (se captura sin romper)
+ * 4) https://iptv-org.github.io/iptv/categories/sports.m3u -> HTTP 200 OK (canales deportivos 24/7 con #EXTVLCOPT)
+ */
 @Singleton
 class SportsRepository @Inject constructor(
-    private val sportsApi: SportsApi,
     private val apiService: ApiService,
     @ApplicationContext private val context: Context
 ) {
     companion object {
         const val CACHE_TTL_MS = 5 * 60 * 1000L // 5 minutos
+
+        const val MATCHES_JSON_URL =
+            "https://iqbal8846.github.io/sports-iptv/output/matches.json"
+        const val LIVE_ONLY_M3U_URL =
+            "https://raw.githubusercontent.com/tvstreamindonesia/AutoUpdate/main/live_only.m3u"
+        const val XR3ED_M3U_URL =
+            "https://raw.githubusercontent.com/xr3ed/xr3ed-tv/main/xr3edtv-liveevent.m3u"
+        const val IPTV_ORG_SPORTS_M3U_URL =
+            "https://iptv-org.github.io/iptv/categories/sports.m3u"
+
         private const val PREFS_NAME = "aura_sports_prefs"
-        private const val KEY_DISCLAIMER_ACCEPTED = "legal_disclaimer_accepted"
+        private const val KEY_DISCLAIMER_ACCEPTED = "copyright_alert_accepted"
         private const val KEY_CUSTOM_M3U_URL = "custom_sports_m3u_url"
 
-        private val SOCCER_LEAGUE_IDS = mapOf(
-            "700" to "Premier League",
-            "740" to "LaLiga",
-            "730" to "Serie A",
-            "720" to "Bundesliga",
-            "710" to "Ligue 1",
-            "715" to "Primeira Liga",
-            "725" to "Eredivisie",
-            "745" to "Liga Profesional AR",
-            "3903" to "Primera Nacional AR",
-            "8107" to "Copa Argentina",
-            "8346" to "Supercopa Argentina",
-            "3914" to "Championship",
-            "3918" to "FA Cup",
-            "3920" to "EFL Cup",
-            "3951" to "Copa del Rey",
-            "3956" to "Coppa Italia",
-            "3954" to "DFB-Pokal",
-            "3952" to "Coupe de France",
-            "775" to "UEFA Champions League",
-            "776" to "UEFA Europa League",
-            "20296" to "Conference League",
-            "630" to "Brasileirão",
-            "760" to "Liga MX",
-            "770" to "MLS",
-            "3946" to "Süper Lig",
-            "3901" to "Pro League Bélgica",
-            "735" to "Premiership Escocia",
-            "21231" to "Saudi Pro League"
-        )
-        private val LEAGUE_ID_REGEX = Regex("""~l:(\d+)~""")
+        private val LOGO_REGEX = Regex("""tvg-logo="([^"]*)"""")
+        private val GROUP_REGEX = Regex("""group-title="([^"]*)"""")
+        private val INLINE_REF_REGEX = Regex("""http-referrer="([^"]*)"""", RegexOption.IGNORE_CASE)
+        private val INLINE_UA_REGEX = Regex("""http-user-agent="([^"]*)"""", RegexOption.IGNORE_CASE)
+        private val MATCH_LIVE_WINDOW_MS = 150 * 60 * 1000L // 2h 30m
+        private val SCORE_PATTERN = Regex("""\d+\s*[-:]\s*\d+|\d+/\d+""")
     }
 
+    private val gson = Gson()
     private val prefs by lazy {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     }
@@ -108,15 +104,14 @@ class SportsRepository @Inject constructor(
 
         val fetched = withContext(Dispatchers.IO) {
             coroutineScope {
-                val soccerJob = async { safeFetch("Fútbol") { mapSoccer(sportsApi.getSoccerScoreboard(50).events.orEmpty()) } }
-                val nbaJob = async { safeFetch("Básquet") { mapStandard(sportsApi.getBasketballScoreboard().events.orEmpty(), "NBA", SportCategory.BASKETBALL) } }
-                val tennisJob = async { safeFetch("Tenis") { mapTennis(sportsApi.getTennisScoreboard().events.orEmpty()) } }
-                val combatJob = async { safeFetch("Boxeo / MMA") { mapStandard(sportsApi.getCombatScoreboard().events.orEmpty(), "UFC / Combate", SportCategory.BOXING) } }
-                val nhlJob = async { safeFetch("Hockey NHL") { mapStandard(sportsApi.getHockeyScoreboard().events.orEmpty(), "NHL", SportCategory.OTHER) } }
-                val f1Job = async { safeFetch("Fórmula 1") { mapF1(sportsApi.getF1Scoreboard().events.orEmpty()) } }
+                val jsonJob = async { fetchIqbalMatches(now) }
+                val liveOnlyJob = async { fetchM3uEvents(LIVE_ONLY_M3U_URL, "Live24h") }
+                val xr3edJob = async { fetchM3uEvents(XR3ED_M3U_URL, "XR3ED") }
+                val iptvSportsJob = async { fetchM3uEvents(IPTV_ORG_SPORTS_M3U_URL, "IPTV Sports 24/7", maxItems = 60, defaultStatus = SportEventStatus.LIVE) }
 
-                (soccerJob.await() + nbaJob.await() + tennisJob.await() + combatJob.await() + nhlJob.await() + f1Job.await())
-                    .distinctBy { "${it.sportCategory.name}_${it.id}" }
+                val combined = jsonJob.await() + liveOnlyJob.await() + xr3edJob.await() + iptvSportsJob.await()
+                combined
+                    .distinctBy { "${it.id}_${it.homeTeam}_${it.awayTeam}" }
                     .sortedWith(
                         compareBy<SportEvent> {
                             when (it.status) {
@@ -124,7 +119,8 @@ class SportsRepository @Inject constructor(
                                 SportEventStatus.UPCOMING -> 1
                                 SportEventStatus.FINISHED -> 2
                             }
-                        }.thenBy { it.sportCategory.ordinal }
+                        }.thenBy { if (it.sources.isNotEmpty()) 0 else 1 }
+                            .thenBy { it.category.ordinal }
                     )
             }
         }
@@ -152,7 +148,8 @@ class SportsRepository @Inject constructor(
         return withContext(Dispatchers.IO) {
             try {
                 val body = apiService.getPlaylist(url).use { it.string() }
-                val parsed = M3UParser.parse(body)
+                val parsed = parseSportsM3u(body, "M3U Usuario", maxItems = 120)
+                    .flatMap { it.toPlayableChannels() }
                 cachedCustomUrl = url
                 cachedCustomChannels = parsed
                 cachedCustomAtMs = System.currentTimeMillis()
@@ -186,189 +183,239 @@ class SportsRepository @Inject constructor(
                 isSportChannel -> generalSports += ch
             }
         }
-        return (preferred + generalSports).distinctBy { it.id }.take(10)
+        return (preferred + generalSports).distinctBy { it.id }.take(8)
     }
 
-    private suspend fun safeFetch(tag: String, block: suspend () -> List<SportEvent>): List<SportEvent> {
+    private suspend fun fetchIqbalMatches(nowMs: Long): List<SportEvent> {
         return try {
-            block()
+            val raw = apiService.getPlaylist(MATCHES_JSON_URL).use { it.string() }
+            val listType = object : TypeToken<List<IqbalMatchDto>>() {}.type
+            val items: List<IqbalMatchDto> = gson.fromJson(raw, listType) ?: emptyList()
+            items.mapNotNull { dto -> mapIqbalMatch(dto, nowMs) }
         } catch (ce: CancellationException) {
             throw ce
         } catch (e: Exception) {
-            Timber.e(e, "Error consultando API deportiva (%s)", tag)
+            Timber.e(e, "Error descargando matches.json de iqbal8846")
             emptyList()
         }
     }
 
-    private fun mapSoccer(events: List<EspnEvent>): List<SportEvent> = events.mapNotNull { ev ->
-        val comp = ev.competitions?.firstOrNull() ?: return@mapNotNull null
-        val comps = comp.competitors.orEmpty()
-        val home = comps.firstOrNull { it.homeAway == "home" } ?: comps.getOrNull(0) ?: return@mapNotNull null
-        val away = comps.firstOrNull { it.homeAway == "away" } ?: comps.getOrNull(1) ?: return@mapNotNull null
-        val status = parseStatus(comp.status ?: ev.status)
-        val score = formatScore(home.score, away.score, status)
-        val leagueName = resolveSoccerLeague(ev)
-        SportEvent(
-            id = ev.id ?: return@mapNotNull null,
-            league = leagueName,
-            homeTeam = home.team?.displayName ?: home.team?.shortDisplayName ?: "Local",
-            awayTeam = away.team?.displayName ?: away.team?.shortDisplayName ?: "Visitante",
-            homeLogo = home.team?.logo,
-            awayLogo = away.team?.logo,
+    private fun mapIqbalMatch(dto: IqbalMatchDto, nowMs: Long): SportEvent? {
+        val id = dto.id?.takeIf { it.isNotBlank() } ?: return null
+        val team1 = dto.team1?.takeIf { it.isNotBlank() } ?: return null
+        val team2 = dto.team2?.takeIf { it.isNotBlank() } ?: ""
+        val status = resolveStatus(dto.metaKeywords, dto.startTimestampMs, nowMs)
+        val sources = dto.streamAds.orEmpty()
+            .mapNotNull { ad ->
+                val url = ad.url?.trim()?.takeIf { it.startsWith("http://", true) || it.startsWith("https://", true) }
+                    ?: return@mapNotNull null
+                val title = buildString {
+                    append(ad.title?.takeIf { it.isNotBlank() } ?: "Servidor")
+                    ad.quality?.takeIf { it.isNotBlank() }?.let { append(" ($it)") }
+                }
+                StreamHeadersRegistry.register(url, ad.referer, ad.userAgent)
+                SportSource(
+                    serverName = title,
+                    streamUrl = url,
+                    referer = ad.referer?.trim()?.takeIf { it.isNotBlank() },
+                    userAgent = ad.userAgent?.trim()?.takeIf { it.isNotBlank() }
+                )
+            }
+            .distinctBy { it.streamUrl }
+
+        val timeText = formatLocalTime(dto.startTimestampMs, dto.date, dto.time, status)
+        val desc = dto.description?.trim().orEmpty()
+        val score = if (status != SportEventStatus.UPCOMING && desc.isNotBlank() && SCORE_PATTERN.containsMatchIn(desc)) {
+            desc.substringBefore("|").trim().take(28)
+        } else {
+            null
+        }
+
+        return SportEvent(
+            id = id,
+            league = dto.eventName?.takeIf { it.isNotBlank() } ?: (dto.category ?: "Deportes"),
+            homeTeam = team1,
+            awayTeam = team2,
+            homeLogo = dto.logo1?.takeIf { it.startsWith("http") },
+            awayLogo = dto.logo2?.takeIf { it.startsWith("http") },
             status = status,
-            time = formatEventTime(comp.date ?: ev.date, comp.status ?: ev.status, status),
+            time = timeText,
             score = score,
-            sportCategory = SportCategory.FOOTBALL,
-            broadcasts = extractBroadcasts(comp),
-            eventUrl = ev.links?.firstOrNull { it.href?.startsWith("https://") == true }?.href
+            category = mapCategory(dto.category, dto.eventName),
+            sources = sources,
+            broadcasts = dto.officialTv.orEmpty().filter { it.isNotBlank() }.distinct().take(4)
         )
     }
 
-    private fun mapStandard(
-        events: List<EspnEvent>,
-        leagueLabel: String,
-        category: SportCategory
-    ): List<SportEvent> = events.mapNotNull { ev ->
-        val comp = ev.competitions?.firstOrNull() ?: return@mapNotNull null
-        val comps = comp.competitors.orEmpty()
-        val home = comps.firstOrNull { it.homeAway == "home" } ?: comps.getOrNull(0) ?: return@mapNotNull null
-        val away = comps.firstOrNull { it.homeAway == "away" } ?: comps.getOrNull(1) ?: return@mapNotNull null
-        val status = parseStatus(comp.status ?: ev.status)
-        val homeName = home.team?.displayName ?: home.athlete?.displayName ?: ev.shortName ?: "Competidor 1"
-        val awayName = away.team?.displayName ?: away.athlete?.displayName ?: "Competidor 2"
-        val homeLogo = home.team?.logo ?: home.athlete?.flag?.href
-        val awayLogo = away.team?.logo ?: away.athlete?.flag?.href
-        SportEvent(
-            id = ev.id ?: return@mapNotNull null,
-            league = leagueLabel,
-            homeTeam = homeName,
-            awayTeam = awayName,
-            homeLogo = homeLogo,
-            awayLogo = awayLogo,
-            status = status,
-            time = formatEventTime(comp.date ?: ev.date, comp.status ?: ev.status, status),
-            score = formatScore(home.score, away.score, status),
-            sportCategory = category,
-            broadcasts = extractBroadcasts(comp),
-            eventUrl = ev.links?.firstOrNull { it.href?.startsWith("https://") == true }?.href
-        )
+    private suspend fun fetchM3uEvents(
+        url: String,
+        serverTag: String,
+        maxItems: Int = 50,
+        defaultStatus: SportEventStatus = SportEventStatus.LIVE
+    ): List<SportEvent> {
+        return try {
+            val raw = apiService.getPlaylist(url).use { it.string() }
+            parseSportsM3u(raw, serverTag, maxItems, defaultStatus)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            // xr3edtv-liveevent.m3u devuelve 404 actualmente; se registra y no frena el resto
+            Timber.e(e, "No se pudo leer lista M3U (%s)", url)
+            emptyList()
+        }
     }
 
-    private fun mapTennis(events: List<EspnEvent>): List<SportEvent> {
-        val out = mutableListOf<SportEvent>()
-        events.forEach { ev ->
-            val tournament = ev.name ?: ev.shortName ?: "ATP Tour"
-            ev.groupings.orEmpty().forEach { grouping ->
-                grouping.competitions.orEmpty().take(12).forEach { comp ->
-                    val comps = comp.competitors.orEmpty()
-                    val p1 = comps.getOrNull(0) ?: return@forEach
-                    val p2 = comps.getOrNull(1) ?: return@forEach
-                    val status = parseStatus(comp.status ?: ev.status)
-                    out += SportEvent(
-                        id = comp.id ?: "${ev.id}_${p1.id}_${p2.id}",
-                        league = tournament,
-                        homeTeam = p1.athlete?.displayName ?: p1.athlete?.shortName ?: "Jugador 1",
-                        awayTeam = p2.athlete?.displayName ?: p2.athlete?.shortName ?: "Jugador 2",
-                        homeLogo = p1.athlete?.flag?.href,
-                        awayLogo = p2.athlete?.flag?.href,
-                        status = status,
-                        time = formatEventTime(comp.date ?: ev.date, comp.status ?: ev.status, status),
-                        score = formatScore(p1.score, p2.score, status),
-                        sportCategory = SportCategory.TENNIS,
-                        broadcasts = extractBroadcasts(comp),
-                        eventUrl = ev.links?.firstOrNull { it.href?.startsWith("https://") == true }?.href
-                    )
+    internal fun parseSportsM3u(
+        content: String,
+        serverTag: String,
+        maxItems: Int = 50,
+        defaultStatus: SportEventStatus = SportEventStatus.LIVE
+    ): List<SportEvent> {
+        val events = mutableListOf<SportEvent>()
+        var pendingTitle: String? = null
+        var pendingLogo: String? = null
+        var pendingGroup: String? = null
+        var pendingReferer: String? = null
+        var pendingUserAgent: String? = null
+
+        content.lineSequence().forEach { rawLine ->
+            if (events.size >= maxItems) return@forEach
+            val line = rawLine.trim()
+            if (line.isEmpty()) return@forEach
+
+            when {
+                line.startsWith("#EXTINF:", ignoreCase = true) -> {
+                    pendingTitle = line.substringAfter(",", "").trim()
+                    pendingLogo = LOGO_REGEX.find(line)?.groupValues?.getOrNull(1)?.takeIf { it.isNotBlank() }
+                    pendingGroup = GROUP_REGEX.find(line)?.groupValues?.getOrNull(1)?.takeIf { it.isNotBlank() }
+                    pendingReferer = INLINE_REF_REGEX.find(line)?.groupValues?.getOrNull(1)?.takeIf { it.isNotBlank() }
+                    pendingUserAgent = INLINE_UA_REGEX.find(line)?.groupValues?.getOrNull(1)?.takeIf { it.isNotBlank() }
+                }
+                line.startsWith("#EXTVLCOPT:", ignoreCase = true) -> {
+                    val opt = line.substringAfter("#EXTVLCOPT:", "").trim()
+                    when {
+                        opt.startsWith("http-referrer=", ignoreCase = true) -> {
+                            pendingReferer = opt.substringAfter("=").trim().takeIf { it.isNotBlank() }
+                        }
+                        opt.startsWith("http-user-agent=", ignoreCase = true) -> {
+                            pendingUserAgent = opt.substringAfter("=").trim().takeIf { it.isNotBlank() }
+                        }
+                    }
+                }
+                line.startsWith("#") -> Unit
+                line.startsWith("http://", ignoreCase = true) || line.startsWith("https://", ignoreCase = true) -> {
+                    val title = pendingTitle.orEmpty().trim()
+                    val isStandby = title.contains("standby", ignoreCase = true) ||
+                        title.contains("belum ada siaran", ignoreCase = true)
+                    if (title.isNotBlank() && !isStandby) {
+                        val parts = title.split(Regex("""\s+(?:vs\.?|VS\.?|-)\s+"""), limit = 2)
+                        val home = parts[0].trim()
+                        val away = parts.getOrNull(1)?.trim().orEmpty()
+                        StreamHeadersRegistry.register(line, pendingReferer, pendingUserAgent)
+                        events += SportEvent(
+                            id = "m3u_${serverTag.hashCode()}_${line.hashCode()}",
+                            league = pendingGroup ?: serverTag,
+                            homeTeam = home,
+                            awayTeam = away,
+                            homeLogo = pendingLogo,
+                            awayLogo = null,
+                            status = defaultStatus,
+                            time = if (defaultStatus == SportEventStatus.LIVE) "24/7" else "Próximo",
+                            score = null,
+                            category = mapCategory(pendingGroup, title),
+                            sources = listOf(
+                                SportSource(
+                                    serverName = serverTag,
+                                    streamUrl = line,
+                                    referer = pendingReferer,
+                                    userAgent = pendingUserAgent
+                                )
+                            )
+                        )
+                    }
+                    pendingTitle = null
+                    pendingLogo = null
+                    pendingGroup = null
+                    pendingReferer = null
+                    pendingUserAgent = null
                 }
             }
         }
-        return out
+        return events
     }
 
-    private fun mapF1(events: List<EspnEvent>): List<SportEvent> = events.mapNotNull { ev ->
-        val comp = ev.competitions?.firstOrNull()
-        val comps = comp?.competitors.orEmpty()
-        val top1 = comps.getOrNull(0)?.athlete?.displayName ?: "Clasificación"
-        val top2 = comps.getOrNull(1)?.athlete?.displayName ?: "Fórmula 1"
-        val status = parseStatus(comp?.status ?: ev.status)
-        SportEvent(
-            id = ev.id ?: return@mapNotNull null,
-            league = "Fórmula 1",
-            homeTeam = ev.name ?: "Gran Premio",
-            awayTeam = if (comps.size >= 2) "$top1 / $top2" else "Grilla completa",
-            homeLogo = comps.getOrNull(0)?.athlete?.flag?.href,
-            awayLogo = comps.getOrNull(1)?.athlete?.flag?.href,
-            status = status,
-            time = formatEventTime(comp?.date ?: ev.date, comp?.status ?: ev.status, status),
-            score = null,
-            sportCategory = SportCategory.OTHER,
-            broadcasts = if (comp != null) extractBroadcasts(comp) else emptyList(),
-            eventUrl = ev.links?.firstOrNull { it.href?.startsWith("https://") == true }?.href
-        )
-    }
-
-    private fun resolveSoccerLeague(ev: EspnEvent): String {
-        val uid = ev.uid.orEmpty()
-        val leagueId = LEAGUE_ID_REGEX.find(uid)?.groupValues?.getOrNull(1)
-        if (leagueId != null && SOCCER_LEAGUE_IDS.containsKey(leagueId)) {
-            return SOCCER_LEAGUE_IDS.getValue(leagueId)
+    private fun resolveStatus(metaKeywords: String?, startTsMs: Long?, nowMs: Long): SportEventStatus {
+        val kw = metaKeywords.orEmpty().uppercase(Locale.US)
+        if ("LIVE" in kw || "IN PROGRESS" in kw || "EN VIVO" in kw) return SportEventStatus.LIVE
+        if ("FINISHED" in kw || "ENDED" in kw || "FINAL" in kw || "FT" in kw) return SportEventStatus.FINISHED
+        if (startTsMs != null && startTsMs > 0L) {
+            val delta = nowMs - startTsMs
+            return when {
+                delta < 0L -> SportEventStatus.UPCOMING
+                delta <= MATCH_LIVE_WINDOW_MS -> SportEventStatus.LIVE
+                else -> SportEventStatus.FINISHED
+            }
         }
-        val slug = ev.season?.slug.orEmpty()
-        return if (slug.isNotBlank() && slug != "regular-season") {
-            slug.replace('-', ' ')
-                .replace(Regex("""^\d{4}(\s\d{2})?\s*"""), "")
-                .replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.getDefault()) else it.toString() }
-        } else {
-            "Fútbol Internacional"
-        }
+        return SportEventStatus.UPCOMING
     }
 
-    private fun parseStatus(status: EspnStatus?): SportEventStatus {
-        val state = status?.type?.state?.lowercase().orEmpty()
-        val completed = status?.type?.completed == true
+    private fun mapCategory(rawCategory: String?, titleOrLeague: String?): SportCategory {
+        val hay = "${rawCategory.orEmpty()} ${titleOrLeague.orEmpty()}".lowercase(Locale.US)
         return when {
-            state == "in" -> SportEventStatus.LIVE
-            state == "post" || completed -> SportEventStatus.FINISHED
-            else -> SportEventStatus.UPCOMING
+            hay.contains("football") || hay.contains("soccer") || hay.contains("sepak bola") ||
+                hay.contains("futbol") || hay.contains("fútbol") || hay.contains("liga") ||
+                hay.contains("premier") || hay.contains("champions") -> SportCategory.FOOTBALL
+            hay.contains("basket") || hay.contains("nba") -> SportCategory.BASKETBALL
+            hay.contains("tennis") || hay.contains("tenis") || hay.contains("atp") || hay.contains("wta") -> SportCategory.TENNIS
+            hay.contains("box") || hay.contains("ufc") || hay.contains("mma") || hay.contains("fight") -> SportCategory.BOXING
+            else -> SportCategory.OTHER
         }
     }
 
-    private fun formatScore(homeScore: String?, awayScore: String?, status: SportEventStatus): String? {
-        if (status == SportEventStatus.UPCOMING) return null
-        val h = homeScore?.takeIf { it.isNotBlank() } ?: return null
-        val a = awayScore?.takeIf { it.isNotBlank() } ?: return null
-        return "$h - $a"
-    }
-
-    private fun formatEventTime(isoUtc: String?, status: EspnStatus?, parsed: SportEventStatus): String {
-        if (parsed == SportEventStatus.LIVE) {
-            return status?.type?.shortDetail?.takeIf { it.isNotBlank() }
-                ?: status?.displayClock?.takeIf { it.isNotBlank() }
-                ?: "EN VIVO"
-        }
-        if (parsed == SportEventStatus.FINISHED) {
-            return status?.type?.shortDetail?.takeIf { it.isNotBlank() } ?: "Finalizado"
-        }
-        if (isoUtc.isNullOrBlank()) return "Próximo"
-        return try {
-            val pattern = if (isoUtc.length == 17) "yyyy-MM-dd'T'HH:mm'Z'" else "yyyy-MM-dd'T'HH:mm:ss'Z'"
-            val inFmt = SimpleDateFormat(pattern, Locale.US).apply {
-                timeZone = TimeZone.getTimeZone("UTC")
+    private fun formatLocalTime(
+        startTsMs: Long?,
+        dateFallback: String?,
+        timeFallback: String?,
+        status: SportEventStatus
+    ): String {
+        if (status == SportEventStatus.LIVE) return "EN VIVO"
+        if (status == SportEventStatus.FINISHED) return "Finalizado"
+        if (startTsMs != null && startTsMs > 0L) {
+            return try {
+                val outFmt = SimpleDateFormat("dd/MM HH:mm", Locale("es", "AR")).apply {
+                    timeZone = TimeZone.getDefault()
+                }
+                outFmt.format(Date(startTsMs))
+            } catch (_: Exception) {
+                "${dateFallback.orEmpty()} ${timeFallback.orEmpty()}".trim().ifBlank { "Próximo" }
             }
-            val date = inFmt.parse(isoUtc) ?: return isoUtc.take(16)
-            val outFmt = SimpleDateFormat("dd/MM HH:mm", Locale("es", "AR")).apply {
-                timeZone = TimeZone.getDefault()
-            }
-            outFmt.format(date)
-        } catch (_: Exception) {
-            isoUtc.take(16).replace('T', ' ')
         }
+        return "${dateFallback.orEmpty()} ${timeFallback.orEmpty()}".trim().ifBlank { "Próximo" }
     }
-
-    private fun extractBroadcasts(comp: EspnCompetition): List<String> =
-        comp.broadcasts.orEmpty()
-            .flatMap { it.names.orEmpty() }
-            .map { it.trim() }
-            .filter { it.isNotBlank() }
-            .distinct()
-            .take(4)
 }
+
+private data class IqbalMatchDto(
+    @SerializedName("id") val id: String? = null,
+    @SerializedName("category") val category: String? = null,
+    @SerializedName("event_name") val eventName: String? = null,
+    @SerializedName("team1") val team1: String? = null,
+    @SerializedName("team2") val team2: String? = null,
+    @SerializedName("logo1") val logo1: String? = null,
+    @SerializedName("logo2") val logo2: String? = null,
+    @SerializedName("date") val date: String? = null,
+    @SerializedName("time") val time: String? = null,
+    @SerializedName("start_timestamp_ms") val startTimestampMs: Long? = null,
+    @SerializedName("description") val description: String? = null,
+    @SerializedName("meta_keywords") val metaKeywords: String? = null,
+    @SerializedName("official_tv") val officialTv: List<String>? = null,
+    @SerializedName("stream_ads") val streamAds: List<IqbalStreamAdDto>? = null
+)
+
+private data class IqbalStreamAdDto(
+    @SerializedName("title") val title: String? = null,
+    @SerializedName("quality") val quality: String? = null,
+    @SerializedName("type") val type: String? = null,
+    @SerializedName("url") val url: String? = null,
+    @SerializedName("referer") val referer: String? = null,
+    @SerializedName("user_agent") val userAgent: String? = null
+)

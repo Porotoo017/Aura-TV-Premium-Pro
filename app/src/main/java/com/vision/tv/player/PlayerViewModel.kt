@@ -14,8 +14,8 @@ class PlayerViewModel @Inject constructor(
 
     fun getPlayer(): Player = playerController.getPlayer()
 
-    fun play(url: String, isVod: Boolean = false) {
-        playerController.play(url = url, isVod = isVod)
+    fun play(url: String, isVod: Boolean = false, referer: String? = null, userAgent: String? = null) {
+        playerController.play(url = url, isVod = isVod, referer = referer, userAgent = userAgent)
     }
 
     fun seekBy(deltaMs: Long) {

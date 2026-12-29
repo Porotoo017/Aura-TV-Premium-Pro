@@ -61,6 +61,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.PlayerView
 import com.vision.tv.data.model.Channel
+import com.vision.tv.data.remote.StreamHeadersRegistry
 import com.vision.tv.ui.theme.VisionColors
 import kotlinx.coroutines.delay
 
@@ -87,6 +88,7 @@ fun PlayerScreen(
         ?: primaryUrl.takeIf { YouTubeHelper.isYouTubeUrl(it) }
     val channelTitle = channel?.name.orEmpty()
     val channelGroup = channel?.group.orEmpty()
+    val isSportStream = channel?.sourceType == "sport"
     val isArchiveVod = channel?.sourceType == "archive" ||
         (!primaryUrl.contains(".m3u8", ignoreCase = true) && primaryUrl.endsWith(".mp4", ignoreCase = true))
     val effectiveYoutubeUrl = if (isArchiveVod) null else youtubeUrl
@@ -162,7 +164,13 @@ fun PlayerScreen(
 
     LaunchedEffect(activeUrl) {
         if (activeUrl.isNotBlank()) {
-            viewModel.play(activeUrl, isVod = isArchiveVod)
+            val hdr = StreamHeadersRegistry.get(activeUrl)
+            viewModel.play(
+                url = activeUrl,
+                isVod = isArchiveVod,
+                referer = hdr?.referer,
+                userAgent = hdr?.userAgent
+            )
         }
         runCatching { playerFocusRequester.requestFocus() }
     }
@@ -318,38 +326,66 @@ fun PlayerScreen(
                 ) {
                     Icon(Icons.Rounded.ErrorOutline, contentDescription = null, tint = VisionColors.Primary, modifier = Modifier.size(34.dp))
                     Text(
-                        if (isArchiveVod) "No se pudo reproducir" else "Señal temporalmente caída",
+                        if (isArchiveVod || isSportStream) "No se pudo reproducir" else "Señal temporalmente caída",
                         color = Color.White,
                         fontWeight = FontWeight.Bold,
                         fontSize = 15.sp
                     )
                     Text(
-                        if (isArchiveVod) "El archivo MP4 no respondió. Podés reintentar o elegir otro título."
-                        else "Este canal no respondió en este momento.",
+                        when {
+                            isSportStream -> "El servidor no respondió. Podés probar otro servidor o volver."
+                            isArchiveVod -> "El archivo MP4 no respondió. Podés reintentar o elegir otro título."
+                            else -> "Este canal no respondió en este momento."
+                        },
                         color = VisionColors.TextSecondary,
                         fontSize = 12.sp
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Button(
-                            onClick = { viewModel.play(activeUrl, isVod = isArchiveVod) },
-                            colors = ButtonDefaults.buttonColors(containerColor = VisionColors.Primary)
-                        ) {
-                            Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Reintentar")
-                        }
-                        if (isArchiveVod) {
+                        if (isSportStream && canZap) {
+                            Button(
+                                onClick = { onSelectIndex(currentIndex + 1) },
+                                colors = ButtonDefaults.buttonColors(containerColor = VisionColors.Primary)
+                            ) {
+                                Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Probar otro servidor")
+                            }
                             OutlinedButton(onClick = {
                                 viewModel.stop()
                                 onBack()
                             }) {
-                                Text("Elegir otro", color = VisionColors.Gold)
+                                Text("Volver", color = VisionColors.Gold)
                             }
-                        } else if (!effectiveYoutubeUrl.isNullOrBlank()) {
-                            OutlinedButton(onClick = { mode = ActivePlaybackMode.YOUTUBE }) {
-                                Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = VisionColors.Gold, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text("YouTube", color = VisionColors.Gold)
+                        } else {
+                            Button(
+                                onClick = {
+                                    val hdr = StreamHeadersRegistry.get(activeUrl)
+                                    viewModel.play(
+                                        url = activeUrl,
+                                        isVod = isArchiveVod,
+                                        referer = hdr?.referer,
+                                        userAgent = hdr?.userAgent
+                                    )
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = VisionColors.Primary)
+                            ) {
+                                Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Reintentar")
+                            }
+                            if (isArchiveVod || isSportStream) {
+                                OutlinedButton(onClick = {
+                                    viewModel.stop()
+                                    onBack()
+                                }) {
+                                    Text(if (isSportStream) "Volver" else "Elegir otro", color = VisionColors.Gold)
+                                }
+                            } else if (!effectiveYoutubeUrl.isNullOrBlank()) {
+                                OutlinedButton(onClick = { mode = ActivePlaybackMode.YOUTUBE }) {
+                                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = VisionColors.Gold, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("YouTube", color = VisionColors.Gold)
+                                }
                             }
                         }
                     }

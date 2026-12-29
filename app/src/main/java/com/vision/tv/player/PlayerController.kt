@@ -10,6 +10,8 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
@@ -59,6 +61,8 @@ class PlayerController @Inject constructor(
     private var retryCount = 0
     private val maxRetries = 2
     private var currentIsVod = false
+    private var currentReferer: String? = null
+    private var currentUserAgent: String? = null
 
     private val _state = MutableStateFlow<PlayerState>(PlayerState.Idle)
     val state: StateFlow<PlayerState> = _state.asStateFlow()
@@ -72,12 +76,29 @@ class PlayerController @Inject constructor(
     }
 
     @OptIn(UnstableApi::class)
-    private fun createDataSourceFactory(): OkHttpDataSource.Factory {
+    private fun createDataSourceFactory(
+        referer: String? = currentReferer,
+        userAgent: String? = currentUserAgent
+    ): DataSource.Factory {
+        val defaultUa =
+            "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 " +
+                "(KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+        val effectiveUa = userAgent?.trim()?.takeIf { it.isNotBlank() } ?: defaultUa
+        val cleanRef = referer?.trim()?.takeIf { it.isNotBlank() }
+        if (cleanRef != null || userAgent?.isNotBlank() == true) {
+            return DefaultHttpDataSource.Factory()
+                .setUserAgent(effectiveUa)
+                .setAllowCrossProtocolRedirects(true)
+                .setConnectTimeoutMs(15_000)
+                .setReadTimeoutMs(15_000)
+                .apply {
+                    if (cleanRef != null) {
+                        setDefaultRequestProperties(mapOf("Referer" to cleanRef))
+                    }
+                }
+        }
         return OkHttpDataSource.Factory(playerOkHttpClient)
-            .setUserAgent(
-                "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 " +
-                    "(KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
-            )
+            .setUserAgent(effectiveUa)
     }
 
     @OptIn(UnstableApi::class)
@@ -225,7 +246,7 @@ class PlayerController @Inject constructor(
     }
 
     @OptIn(UnstableApi::class)
-    fun play(url: String, startPositionMs: Long = 0L, isVod: Boolean = false) {
+    fun play(url: String, startPositionMs: Long = 0L, isVod: Boolean = false, referer: String? = null, userAgent: String? = null) {
         if (url.isBlank()) return
         if (!url.startsWith("http://") && !url.startsWith("https://")) {
             _state.value = PlayerState.Error("URL invalida")
@@ -236,6 +257,8 @@ class PlayerController @Inject constructor(
         retryCount = 0
         currentUrl = url
         currentIsVod = isVod
+        currentReferer = referer
+        currentUserAgent = userAgent
         hasRenderedFirstFrame = false
         currentQualityLabel = ""
         _state.value = PlayerState.Buffering(isInitialLoad = true)

@@ -4,6 +4,11 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -30,11 +35,16 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Sports
+import androidx.compose.material.icons.rounded.SportsBasketball
+import androidx.compose.material.icons.rounded.SportsMma
 import androidx.compose.material.icons.rounded.SportsSoccer
+import androidx.compose.material.icons.rounded.SportsTennis
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -54,9 +64,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -80,6 +92,15 @@ private enum class StatusFilter(val label: String) {
     FINISHED("Finalizados")
 }
 
+private fun SportCategory?.icon(): ImageVector = when (this) {
+    null -> Icons.Rounded.Apps
+    SportCategory.FOOTBALL -> Icons.Rounded.SportsSoccer
+    SportCategory.BASKETBALL -> Icons.Rounded.SportsBasketball
+    SportCategory.TENNIS -> Icons.Rounded.SportsTennis
+    SportCategory.BOXING -> Icons.Rounded.SportsMma
+    SportCategory.OTHER -> Icons.Rounded.Sports
+}
+
 @Composable
 fun SportsScreen(
     events: List<SportEvent>,
@@ -100,6 +121,17 @@ fun SportsScreen(
     var selectedCategory by remember { mutableStateOf<SportCategory?>(null) }
     var selectedEvent by remember { mutableStateOf<SportEvent?>(null) }
 
+    val pulseTransition = rememberInfiniteTransition(label = "live_badge")
+    val liveAlpha by pulseTransition.animateFloat(
+        initialValue = 1f,
+        targetValue = 0.28f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 700),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "live_alpha"
+    )
+
     LaunchedEffect(Unit) {
         if (events.isEmpty() && !isLoading) {
             onRefresh()
@@ -115,7 +147,7 @@ fun SportsScreen(
                 StatusFilter.UPCOMING -> ev.status == SportEventStatus.UPCOMING
                 StatusFilter.FINISHED -> ev.status == SportEventStatus.FINISHED
             }
-            val okCategory = selectedCategory == null || ev.sportCategory == selectedCategory
+            val okCategory = selectedCategory == null || ev.category == selectedCategory
             val okQuery = q.isBlank() ||
                 ev.homeTeam.contains(q, ignoreCase = true) ||
                 ev.awayTeam.contains(q, ignoreCase = true) ||
@@ -129,7 +161,6 @@ fun SportsScreen(
             .fillMaxSize()
             .background(VisionColors.Background)
     ) {
-        // Cabecera compacta + actualización
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -156,7 +187,7 @@ fun SportsScreen(
             }
         }
 
-        // Filtros de estado
+        // Filtros horizontales de estado
         LazyRow(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -182,36 +213,32 @@ fun SportsScreen(
             }
         }
 
-        // Filtros de categoría
+        // Categorías con iconos
         LazyRow(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 2.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            item {
-                val selected = selectedCategory == null
-                FilterChip(
-                    selected = selected,
-                    onClick = { selectedCategory = null },
-                    label = { Text("Todas", fontSize = 12.sp) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = VisionColors.Gold,
-                        selectedLabelColor = Color.Black,
-                        containerColor = VisionColors.SurfaceCard,
-                        labelColor = VisionColors.TextSecondary
-                    )
-                )
-            }
-            items(SportCategory.entries) { cat ->
+            val categories: List<SportCategory?> = listOf(null) + SportCategory.entries
+            items(categories) { cat ->
                 val selected = selectedCategory == cat
                 FilterChip(
                     selected = selected,
                     onClick = { selectedCategory = cat },
-                    label = { Text(cat.label, fontSize = 12.sp) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = cat.icon(),
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    },
+                    label = { Text(cat?.label ?: "Todos", fontSize = 12.sp) },
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = VisionColors.Gold,
                         selectedLabelColor = Color.Black,
+                        selectedLeadingIconColor = Color.Black,
                         containerColor = VisionColors.SurfaceCard,
-                        labelColor = VisionColors.TextSecondary
+                        labelColor = VisionColors.TextSecondary,
+                        iconColor = VisionColors.TextSecondary
                     )
                 )
             }
@@ -225,7 +252,7 @@ fun SportsScreen(
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         CircularProgressIndicator(color = VisionColors.Gold)
                         Spacer(modifier = Modifier.height(10.dp))
-                        Text("Cargando eventos deportivos...", color = VisionColors.TextSecondary, fontSize = 14.sp)
+                        Text("Cargando partidos y canales deportivos...", color = VisionColors.TextSecondary, fontSize = 14.sp)
                     }
                 }
             }
@@ -262,10 +289,20 @@ fun SportsScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.fillMaxSize()
                 ) {
-                    items(filteredEvents, key = { "${it.sportCategory.name}_${it.id}" }) { event ->
+                    items(filteredEvents, key = { "${it.category.name}_${it.id}" }) { event ->
                         SportEventCard(
                             event = event,
-                            onClick = { selectedEvent = event }
+                            liveAlpha = liveAlpha,
+                            onClick = {
+                                if (event.sources.size == 1) {
+                                    val playable = event.toPlayableChannels()
+                                    if (playable.isNotEmpty()) {
+                                        onPlayChannel(playable, 0)
+                                        return@SportEventCard
+                                    }
+                                }
+                                selectedEvent = event
+                            }
                         )
                     }
                 }
@@ -273,17 +310,17 @@ fun SportsScreen(
         }
     }
 
-    // Aviso legal la primera vez que se abre la pestaña Deportes
+    // Aviso legal (Copyright Alert) la primera vez que se abre Deportes
     if (!disclaimerAccepted) {
         AlertDialog(
             onDismissRequest = onAcceptDisclaimer,
             containerColor = VisionColors.Surface,
             titleContentColor = Color.White,
             textContentColor = VisionColors.TextSecondary,
-            title = { Text("Aviso legal", fontWeight = FontWeight.Bold) },
+            title = { Text("Copyright Alert", fontWeight = FontWeight.Bold) },
             text = {
                 Text(
-                    "Esta aplicación no transmite ningún canal. Los enlaces y datos de eventos son provistos por terceros. El contenido es propiedad de sus dueños."
+                    "Copyright Alert: Esta aplicación no transmite ningún canal. Todos los enlaces de streaming son de sitios de terceros disponibles libremente en internet. El contenido es propiedad de sus dueños."
                 )
             },
             confirmButton = {
@@ -291,17 +328,16 @@ fun SportsScreen(
                     onClick = onAcceptDisclaimer,
                     colors = ButtonDefaults.buttonColors(containerColor = VisionColors.Gold, contentColor = Color.Black)
                 ) {
-                    Text("Entendido", fontWeight = FontWeight.Bold)
+                    Text("Aceptar", fontWeight = FontWeight.Bold)
                 }
             }
         )
     }
 
-    // Diálogo de opciones de visualización al seleccionar un evento
     selectedEvent?.let { event ->
         val matchingChannels = remember(event, allChannels) { matchChannels(event) }
         val officialOptions = remember(event) { OfficialSportsPlatforms.optionsFor(event) }
-        SportEventOptionsDialog(
+        SportServerSelectionDialog(
             event = event,
             matchingChannels = matchingChannels,
             customSportsChannels = customSportsChannels,
@@ -310,9 +346,7 @@ fun SportsScreen(
                 selectedEvent = null
                 onPlayChannel(list, idx)
             },
-            onOpenOfficial = { opt ->
-                openOfficialPlatform(context, opt)
-            },
+            onOpenOfficial = { opt -> openOfficialPlatform(context, opt) },
             onOpenSettings = {
                 selectedEvent = null
                 onOpenSettings()
@@ -325,6 +359,7 @@ fun SportsScreen(
 @Composable
 private fun SportEventCard(
     event: SportEvent,
+    liveAlpha: Float,
     onClick: () -> Unit
 ) {
     var focused by remember { mutableStateOf(false) }
@@ -348,14 +383,13 @@ private fun SportEventCard(
             modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // Liga + Estado / Hora
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "${event.sportCategory.label} · ${event.league}",
+                    text = "${event.category.label} · ${event.league}",
                     color = VisionColors.TextSecondary,
                     fontSize = 11.sp,
                     maxLines = 1,
@@ -364,44 +398,98 @@ private fun SportEventCard(
                 )
                 Spacer(Modifier.width(8.dp))
                 Surface(
-                    color = statusColor.copy(alpha = 0.18f),
+                    color = if (event.status == SportEventStatus.LIVE) VisionColors.LiveRed else statusColor.copy(alpha = 0.18f),
                     shape = RoundedCornerShape(6.dp)
                 ) {
+                    if (event.status == SportEventStatus.LIVE) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .alpha(liveAlpha)
+                                    .clip(CircleShape)
+                                    .background(Color.White)
+                            )
+                            Text(
+                                text = "LIVE",
+                                color = Color.White,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                    } else {
+                        Text(
+                            text = event.time,
+                            color = statusColor,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+            }
+
+            if (event.awayTeam.isNotBlank()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    TeamBadge(name = event.homeTeam, logoUrl = event.homeLogo, modifier = Modifier.weight(1f))
                     Text(
-                        text = if (event.status == SportEventStatus.LIVE) "● ${event.time}" else event.time,
-                        color = statusColor,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        text = event.score ?: "vs",
+                        color = if (event.status == SportEventStatus.LIVE) VisionColors.LiveRed else Color.White,
+                        fontSize = if (event.score != null) 16.sp else 13.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(horizontal = 8.dp)
+                    )
+                    TeamBadge(name = event.awayTeam, logoUrl = event.awayLogo, modifier = Modifier.weight(1f))
+                }
+            } else {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    TeamLogo(name = event.homeTeam, logoUrl = event.homeLogo)
+                    Text(
+                        text = event.homeTeam,
+                        color = VisionColors.TextPrimary,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
                     )
                 }
             }
 
-            // Equipos + Logos + Marcador
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                TeamBadge(name = event.homeTeam, logoUrl = event.homeLogo, modifier = Modifier.weight(1f))
+                val info = when {
+                    event.sources.isNotEmpty() -> "${event.sources.size} servidor${if (event.sources.size == 1) "" else "es"}"
+                    event.broadcasts.isNotEmpty() -> event.broadcasts.joinToString(" · ")
+                    else -> "Ver opciones"
+                }
                 Text(
-                    text = event.score ?: "vs",
-                    color = if (event.status == SportEventStatus.LIVE) VisionColors.LiveRed else Color.White,
-                    fontSize = if (event.score != null) 18.sp else 13.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    modifier = Modifier.padding(horizontal = 10.dp)
-                )
-                TeamBadge(name = event.awayTeam, logoUrl = event.awayLogo, modifier = Modifier.weight(1f))
-            }
-
-            if (event.broadcasts.isNotEmpty()) {
-                Text(
-                    text = "Emisión: ${event.broadcasts.joinToString(" · ")}",
-                    color = VisionColors.Gold,
+                    text = info,
+                    color = if (event.sources.isNotEmpty()) VisionColors.Accent else VisionColors.Gold,
                     fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                if (event.status == SportEventStatus.LIVE && event.time != "EN VIVO") {
+                    Text(event.time, color = VisionColors.TextTertiary, fontSize = 10.sp)
+                }
             }
         }
     }
@@ -418,33 +506,7 @@ private fun TeamBadge(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        if (!logoUrl.isNullOrBlank()) {
-            AsyncImage(
-                model = logoUrl,
-                contentDescription = name,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(VisionColors.SurfaceElevated)
-                    .padding(4.dp)
-            )
-        } else {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(VisionColors.SurfaceElevated)
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.SportsSoccer,
-                    contentDescription = name,
-                    tint = VisionColors.TextSecondary,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-        }
+        TeamLogo(name = name, logoUrl = logoUrl)
         Text(
             text = name,
             color = VisionColors.TextPrimary,
@@ -458,7 +520,38 @@ private fun TeamBadge(
 }
 
 @Composable
-private fun SportEventOptionsDialog(
+private fun TeamLogo(name: String, logoUrl: String?) {
+    if (!logoUrl.isNullOrBlank()) {
+        AsyncImage(
+            model = logoUrl,
+            contentDescription = name,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(VisionColors.SurfaceElevated)
+                .padding(4.dp)
+        )
+    } else {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(VisionColors.SurfaceElevated)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.SportsSoccer,
+                contentDescription = name,
+                tint = VisionColors.TextSecondary,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun SportServerSelectionDialog(
     event: SportEvent,
     matchingChannels: List<Channel>,
     customSportsChannels: List<Channel>,
@@ -468,6 +561,8 @@ private fun SportEventOptionsDialog(
     onOpenSettings: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val playableEventChannels = remember(event) { event.toPlayableChannels() }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = VisionColors.Surface,
@@ -475,7 +570,8 @@ private fun SportEventOptionsDialog(
         textContentColor = VisionColors.TextSecondary,
         title = {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("${event.homeTeam} vs ${event.awayTeam}", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                val heading = if (event.awayTeam.isNotBlank()) "${event.homeTeam} vs ${event.awayTeam}" else event.homeTeam
+                Text(heading, fontWeight = FontWeight.Bold, fontSize = 17.sp)
                 Text(
                     "${event.league} · ${event.time}${event.score?.let { " · $it" } ?: ""}",
                     color = VisionColors.Gold,
@@ -488,28 +584,28 @@ private fun SportEventOptionsDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                if (matchingChannels.isNotEmpty()) {
-                    Text("Canales en Vivo en tu lista (Media3):", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    matchingChannels.take(4).forEachIndexed { idx, ch ->
+                if (playableEventChannels.isNotEmpty()) {
+                    Text("Seleccioná un servidor (Media3):", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    playableEventChannels.forEachIndexed { idx, ch ->
                         Button(
-                            onClick = { onPlayChannel(matchingChannels, idx) },
+                            onClick = { onPlayChannel(playableEventChannels, idx) },
                             colors = ButtonDefaults.buttonColors(containerColor = VisionColors.Primary, contentColor = Color.White),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text(ch.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(event.sources[idx].serverName, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
 
-                if (customSportsChannels.isNotEmpty()) {
-                    Text("Tu lista M3U de eventos deportivos:", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    customSportsChannels.take(4).forEachIndexed { idx, ch ->
+                if (matchingChannels.isNotEmpty()) {
+                    Text("Canales en Vivo de tu lista:", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    matchingChannels.take(4).forEachIndexed { idx, ch ->
                         OutlinedButton(
-                            onClick = { onPlayChannel(customSportsChannels, idx) },
+                            onClick = { onPlayChannel(matchingChannels, idx) },
                             border = BorderStroke(1.dp, VisionColors.Gold),
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -518,13 +614,26 @@ private fun SportEventOptionsDialog(
                             Text(ch.name, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
+                }
+
+                if (customSportsChannels.isNotEmpty()) {
+                    Text("Tu lista M3U deportiva:", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    customSportsChannels.take(4).forEachIndexed { idx, ch ->
+                        OutlinedButton(
+                            onClick = { onPlayChannel(customSportsChannels, idx) },
+                            border = BorderStroke(1.dp, VisionColors.Border),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(ch.name, color = VisionColors.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
                 } else {
                     TextButton(onClick = onOpenSettings) {
                         Text("Configurar URL M3U deportiva opcional en Ajustes", color = VisionColors.Gold, fontSize = 12.sp)
                     }
                 }
 
-                Text("Abrir en plataforma oficial:", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text("Plataformas oficiales:", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 officialOptions.forEach { opt ->
                     OutlinedButton(
                         onClick = { onOpenOfficial(opt) },
@@ -560,8 +669,7 @@ private fun openOfficialPlatform(context: Context, option: OfficialPlatformOptio
     val viewIntent = Intent(Intent.ACTION_VIEW, Uri.parse(option.url)).apply {
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
-    val started = runCatching { context.startActivity(viewIntent) }.isSuccess
-    if (!started) {
+    if (runCatching { context.startActivity(viewIntent) }.isFailure) {
         Toast.makeText(
             context,
             "No hay app ni navegador disponible para abrir ${option.name}",
