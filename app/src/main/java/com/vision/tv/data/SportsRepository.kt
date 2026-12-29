@@ -315,7 +315,7 @@ class SportsRepository @Inject constructor(
         val slug = ev.season?.slug.orEmpty()
         return if (slug.isNotBlank() && slug != "regular-season") {
             slug.replace('-', ' ')
-                .replace(Regex("^\d{4}(\s\d{2})?\s*"), "")
+                .replace(Regex("""^\d{4}(\s\d{2})?\s*"""), "")
                 .replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.getDefault()) else it.toString() }
         } else {
             "Fútbol Internacional"
