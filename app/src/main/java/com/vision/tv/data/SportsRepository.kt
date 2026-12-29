@@ -189,7 +189,7 @@ class SportsRepository @Inject constructor(
         return (preferred + generalSports).distinctBy { it.id }.take(10)
     }
 
-    private suspend fun safeFetch(tag: String, block: () -> List<SportEvent>): List<SportEvent> {
+    private suspend fun safeFetch(tag: String, block: suspend () -> List<SportEvent>): List<SportEvent> {
         return try {
             block()
         } catch (ce: CancellationException) {
