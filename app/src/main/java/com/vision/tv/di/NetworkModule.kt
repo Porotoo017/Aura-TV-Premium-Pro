@@ -4,6 +4,7 @@ import com.vision.tv.data.ApiService
 import com.vision.tv.data.remote.ArchiveApi
 import com.vision.tv.data.remote.IptvApi
 import com.vision.tv.data.remote.OMDbApi
+import com.vision.tv.data.remote.SportsApi
 import com.vision.tv.data.remote.TmdbApi
 import dagger.Module
 import dagger.Provides
@@ -120,4 +121,24 @@ object NetworkModule {
     @Singleton
     fun provideArchiveApi(@Named("archive") retrofit: Retrofit): ArchiveApi =
         retrofit.create(ArchiveApi::class.java)
+
+    @Provides
+    @Singleton
+    @Named("sports")
+    fun provideSportsRetrofit(client: OkHttpClient): Retrofit {
+        val sportsClient = client.newBuilder()
+            .connectTimeout(12, TimeUnit.SECONDS)
+            .readTimeout(12, TimeUnit.SECONDS)
+            .build()
+        return Retrofit.Builder()
+            .baseUrl(SportsApi.BASE_URL)
+            .client(sportsClient)
+            .addConverterFactory(GsonConverterFactory.create())
+            .build()
+    }
+
+    @Provides
+    @Singleton
+    fun provideSportsApi(@Named("sports") retrofit: Retrofit): SportsApi =
+        retrofit.create(SportsApi::class.java)
 }

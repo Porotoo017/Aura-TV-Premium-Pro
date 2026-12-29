@@ -15,6 +15,20 @@
         android:name="android.hardware.touchscreen"
         android:required="false" />
 
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="https" />
+        </intent>
+        <package android:name="com.disney.disneyplus" />
+        <package android:name="com.espn.score_center" />
+        <package android:name="com.tycsports.play" />
+        <package android:name="com.wbd.stream" />
+        <package android:name="com.directv.directvgo" />
+        <package android:name="com.nbaimd.gametime.nba2011" />
+        <package android:name="com.ufc.mobile" />
+    </queries>
+
     <application
         android:name=".VisionTVApplication"
         android:allowBackup="false"

@@ -84,6 +84,7 @@ import com.vision.tv.data.model.TmdbCatalogEntity
 import com.vision.tv.data.remote.ArchiveItem
 import com.vision.tv.data.remote.WatchProvider
 import com.vision.tv.ui.home.HomeViewModel
+import com.vision.tv.ui.sports.SportsScreen
 import com.vision.tv.ui.theme.VisionColors
 
 enum class AuraSection(val label: String, val icon: ImageVector) {
@@ -316,7 +317,7 @@ fun HomeScreen(
 
         // Contenido principal
         when {
-            isGlobalSearchActive && activeSection != AuraSection.ARCHIVE_MOVIES && activeSection != AuraSection.ARCHIVE_SERIES -> {
+            isGlobalSearchActive && activeSection != AuraSection.ARCHIVE_MOVIES && activeSection != AuraSection.ARCHIVE_SERIES && activeSection != AuraSection.SPORTS -> {
                 val combinedArchive = (state.archiveSearchMovies + state.archiveSearchSeries).distinctBy { it.identifier }
                 GlobalSearchResultsView(
                     query = query,
@@ -503,6 +504,23 @@ fun HomeScreen(
                         onSelect = { selectedMedia = it }
                     )
                 }
+            }
+
+            activeSection == AuraSection.SPORTS -> {
+                SportsScreen(
+                    events = state.sportsEvents,
+                    isLoading = state.isLoadingSports,
+                    error = state.sportsError,
+                    disclaimerAccepted = state.sportsDisclaimerAccepted,
+                    allChannels = state.channels,
+                    customSportsChannels = state.sportsCustomChannels,
+                    searchQuery = query,
+                    matchChannels = { ev -> viewModel.matchingLiveChannelsForSport(ev) },
+                    onAcceptDisclaimer = { viewModel.acceptSportsDisclaimer() },
+                    onRefresh = { viewModel.loadSportsEvents(forceRefresh = true) },
+                    onPlayChannel = onChannelClick,
+                    onOpenSettings = onOpenSettings
+                )
             }
 
             else -> {

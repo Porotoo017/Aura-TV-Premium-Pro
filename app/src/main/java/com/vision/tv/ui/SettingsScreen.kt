@@ -235,6 +235,49 @@ fun SettingsScreen(
                 Text("Agregar lista manual", fontWeight = FontWeight.Bold)
             }
 
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = "URL M3U de eventos deportivos (opcional)",
+                style = MaterialTheme.typography.titleMedium,
+                color = VisionColors.TextPrimary,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                text = "Solo se usa como fuente extra en la pestaña Deportes si configurás tu propia lista legal. No incluye dominios de terceros predefinidos.",
+                style = MaterialTheme.typography.bodySmall,
+                color = VisionColors.TextSecondary
+            )
+            OutlinedTextField(
+                value = state.sportsM3uInput,
+                onValueChange = viewModel::updateSportsM3uUrl,
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("URL M3U deportiva") },
+                placeholder = { Text("https://ejemplo.com/deportes.m3u") },
+                singleLine = true,
+                enabled = !state.isLoading,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = VisionColors.Gold,
+                    unfocusedBorderColor = VisionColors.Border,
+                    focusedTextColor = VisionColors.TextPrimary,
+                    unfocusedTextColor = VisionColors.TextPrimary
+                ),
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Uri,
+                    imeAction = ImeAction.Done
+                ),
+                keyboardActions = KeyboardActions(
+                    onDone = { viewModel.saveSportsM3uUrl() }
+                )
+            )
+            OutlinedButton(
+                onClick = { viewModel.saveSportsM3uUrl() },
+                enabled = !state.isLoading,
+                border = BorderStroke(1.dp, VisionColors.Gold),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Guardar URL M3U deportiva", color = VisionColors.Gold, fontWeight = FontWeight.SemiBold)
+            }
+
             state.message?.let { feedback ->
                 Card(
                     colors = CardDefaults.cardColors(

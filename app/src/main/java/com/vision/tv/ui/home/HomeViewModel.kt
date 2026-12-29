@@ -5,9 +5,11 @@ import androidx.lifecycle.viewModelScope
 import com.vision.tv.data.CatalogRepository
 import com.vision.tv.data.ChannelRepository
 import com.vision.tv.data.SourcesRepository
+import com.vision.tv.data.SportsRepository
 import com.vision.tv.data.model.Channel
 import com.vision.tv.data.model.TmdbCatalogEntity
 import com.vision.tv.data.remote.ArchiveItem
+import com.vision.tv.data.remote.SportEvent
 import com.vision.tv.data.remote.WatchProvider
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
@@ -42,6 +44,11 @@ data class HomeUiState(
     val archiveSeries: List<ArchiveItem> = emptyList(),
     val archiveSearchMovies: List<ArchiveItem> = emptyList(),
     val archiveSearchSeries: List<ArchiveItem> = emptyList(),
+    val sportsEvents: List<SportEvent> = emptyList(),
+    val sportsCustomChannels: List<Channel> = emptyList(),
+    val isLoadingSports: Boolean = false,
+    val sportsError: String? = null,
+    val sportsDisclaimerAccepted: Boolean = false,
     val searchResults: List<TmdbCatalogEntity> = emptyList(),
     val selectedImdbRating: String? = null,
     val selectedProvidersAr: List<WatchProvider> = emptyList(),
@@ -55,7 +62,8 @@ data class HomeUiState(
 class HomeViewModel @Inject constructor(
     private val repository: ChannelRepository,
     private val sourcesRepository: SourcesRepository,
-    private val catalogRepository: CatalogRepository
+    private val catalogRepository: CatalogRepository,
+    private val sportsRepository: SportsRepository
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(HomeUiState())
@@ -114,7 +122,9 @@ class HomeViewModel @Inject constructor(
                 }
         }
 
+        _state.update { it.copy(sportsDisclaimerAccepted = sportsRepository.isLegalDisclaimerAccepted()) }
         loadInitialArchiveCatalog()
+        loadSportsEvents(forceRefresh = false)
         refreshCatalog(forceRefresh = false)
     }
 
@@ -470,4 +480,40 @@ class HomeViewModel @Inject constructor(
             runCatching { repository.toggleFavorite(channelId) }
         }
     }
+
+    fun loadSportsEvents(forceRefresh: Boolean = false) {
+        viewModelScope.launch {
+            _state.update { it.copy(isLoadingSports = true, sportsError = null) }
+            try {
+                val events = sportsRepository.getEvents(forceRefresh = forceRefresh)
+                val customChannels = sportsRepository.getCustomSportsM3uChannels(forceRefresh = forceRefresh)
+                _state.update {
+                    it.copy(
+                        sportsEvents = events,
+                        sportsCustomChannels = customChannels,
+                        isLoadingSports = false,
+                        sportsError = if (events.isEmpty()) "No se pudieron obtener eventos deportivos en este momento." else null
+                    )
+                }
+            } catch (ce: kotlinx.coroutines.CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                Timber.e(e, "Error cargando eventos deportivos")
+                _state.update {
+                    it.copy(
+                        isLoadingSports = false,
+                        sportsError = e.message ?: "Error de red al cargar Deportes."
+                    )
+                }
+            }
+        }
+    }
+
+    fun acceptSportsDisclaimer() {
+        sportsRepository.acceptLegalDisclaimer()
+        _state.update { it.copy(sportsDisclaimerAccepted = true) }
+    }
+
+    fun matchingLiveChannelsForSport(event: SportEvent): List<Channel> =
+        sportsRepository.findMatchingLiveChannels(event, _state.value.channels)
 }

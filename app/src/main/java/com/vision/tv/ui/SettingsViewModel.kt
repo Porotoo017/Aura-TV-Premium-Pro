@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.vision.tv.data.ChannelRepository
 import com.vision.tv.data.PreloadManager
+import com.vision.tv.data.SportsRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -14,6 +15,7 @@ import javax.inject.Inject
 
 data class SettingsUiState(
     val urlInput: String = "",
+    val sportsM3uInput: String = "",
     val isLoading: Boolean = false,
     val message: String? = null,
     val isError: Boolean = false
@@ -22,7 +24,8 @@ data class SettingsUiState(
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     private val repository: ChannelRepository,
-    private val preloadManager: PreloadManager
+    private val preloadManager: PreloadManager,
+    private val sportsRepository: SportsRepository
 ) : ViewModel() {
 
     companion object {
@@ -35,7 +38,9 @@ class SettingsViewModel @Inject constructor(
         const val DEFAULT_PLAYLIST_NAME = "Lista personalizada"
     }
 
-    private val _uiState = MutableStateFlow(SettingsUiState())
+    private val _uiState = MutableStateFlow(
+        SettingsUiState(sportsM3uInput = sportsRepository.getCustomSportsM3uUrl())
+    )
     val uiState: StateFlow<SettingsUiState> = _uiState.asStateFlow()
 
     fun updateUrl(value: String) {
@@ -126,5 +131,27 @@ class SettingsViewModel @Inject constructor(
     fun loadArgentinaFull() {
         _uiState.update { it.copy(urlInput = ARGENTINA_FULL_URL) }
         submitPlaylist(ARGENTINA_FULL_URL, filterProvincial = false)
+    }
+
+    fun updateSportsM3uUrl(value: String) {
+        _uiState.update { it.copy(sportsM3uInput = value, message = null, isError = false) }
+    }
+
+    fun saveSportsM3uUrl() {
+        val clean = _uiState.value.sportsM3uInput.trim()
+        if (clean.isNotEmpty() && !clean.startsWith("http://", true) && !clean.startsWith("https://", true)) {
+            _uiState.update {
+                it.copy(message = "La URL M3U deportiva debe comenzar con http:// o https://.", isError = true)
+            }
+            return
+        }
+        sportsRepository.setCustomSportsM3uUrl(clean)
+        _uiState.update {
+            it.copy(
+                sportsM3uInput = clean,
+                message = if (clean.isEmpty()) "URL M3U deportiva eliminada." else "URL M3U deportiva guardada correctamente.",
+                isError = false
+            )
+        }
     }
 }
