@@ -86,6 +86,7 @@ class MainActivity : ComponentActivity() {
                                 HomeScreen(
                                     onChannelClick = { list, idx ->
                                         if (list.isNotEmpty()) {
+                                            playerViewModel.resetPlayer()
                                             currentScreen = AppScreen.Player(
                                                 playlist = list,
                                                 index = idx.coerceIn(0, list.lastIndex)
@@ -101,7 +102,10 @@ class MainActivity : ComponentActivity() {
 
                             AppScreen.Settings -> {
                                 SettingsScreen(
-                                    onBack = { currentScreen = AppScreen.Home },
+                                    onBack = {
+                                        playerViewModel.resetPlayer()
+                                        currentScreen = AppScreen.Home
+                                    },
                                     viewModel = settingsViewModel
                                 )
                             }
@@ -113,6 +117,7 @@ class MainActivity : ComponentActivity() {
                                     onSelectIndex = { newIdx ->
                                         if (screen.playlist.isNotEmpty()) {
                                             val wrapped = ((newIdx % screen.playlist.size) + screen.playlist.size) % screen.playlist.size
+                                            playerViewModel.resetPlayer()
                                             currentScreen = screen.copy(index = wrapped)
                                         }
                                     },

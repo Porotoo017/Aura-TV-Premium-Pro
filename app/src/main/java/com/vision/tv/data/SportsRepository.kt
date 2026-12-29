@@ -7,6 +7,7 @@ import com.google.gson.reflect.TypeToken
 import com.vision.tv.data.model.Channel
 import com.vision.tv.data.remote.SportCategory
 import com.vision.tv.data.remote.SportEvent
+import com.vision.tv.data.remote.ServerHealth
 import com.vision.tv.data.remote.SportEventStatus
 import com.vision.tv.data.remote.SportSource
 import com.vision.tv.data.remote.StreamHeadersRegistry
@@ -15,6 +16,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -55,6 +59,10 @@ class SportsRepository @Inject constructor(
         private const val PREFS_NAME = "aura_sports_prefs"
         private const val KEY_DISCLAIMER_ACCEPTED = "copyright_alert_accepted"
         private const val KEY_CUSTOM_M3U_URL = "custom_sports_m3u_url"
+        private const val KEY_LAST_OK_URL_PREFIX = "last_ok_url_"
+        private const val KEY_LAST_OK_NAME_PREFIX = "last_ok_name_"
+        private const val KEY_FAILED_URLS_PREFIX = "failed_urls_"
+        private val UNSUPPORTED_SCHEMES = listOf("rtmp://", "rtmps://", "mms://", "mmsh://", "udp://", "rtsp://")
 
         private val LOGO_REGEX = Regex("""tvg-logo="([^"]*)"""")
         private val GROUP_REGEX = Regex("""group-title="([^"]*)"""")
@@ -77,6 +85,9 @@ class SportsRepository @Inject constructor(
     private var cachedCustomUrl: String = ""
     private var cachedCustomAtMs: Long = 0L
 
+    private val _serverHealthVersion = MutableStateFlow(0)
+    val serverHealthVersion: StateFlow<Int> = _serverHealthVersion.asStateFlow()
+
     fun isLegalDisclaimerAccepted(): Boolean =
         prefs.getBoolean(KEY_DISCLAIMER_ACCEPTED, false)
 
@@ -86,6 +97,80 @@ class SportsRepository @Inject constructor(
 
     fun getCustomSportsM3uUrl(): String =
         prefs.getString(KEY_CUSTOM_M3U_URL, "").orEmpty().trim()
+
+    fun isSupportedStreamUrl(url: String): Boolean {
+        val clean = url.trim().lowercase(Locale.US)
+        if (clean.isEmpty()) return false
+        if (UNSUPPORTED_SCHEMES.any { clean.startsWith(it) }) return false
+        return clean.startsWith("http://") || clean.startsWith("https://")
+    }
+
+    private fun serverQualityRank(serverName: String): Int {
+        val n = serverName.lowercase(Locale.US)
+        return if (n.contains("1080p") || n.contains("fhd") || n.contains("hd") || n.contains("live")) 0 else 1
+    }
+
+    fun getLastWorkingServerUrl(eventId: String): String? =
+        prefs.getString("$KEY_LAST_OK_URL_PREFIX$eventId", null)?.takeIf { it.isNotBlank() }
+
+    fun getLastWorkingServerName(eventId: String): String? =
+        prefs.getString("$KEY_LAST_OK_NAME_PREFIX$eventId", null)?.takeIf { it.isNotBlank() }
+
+    private fun getFailedServerUrls(eventId: String): Set<String> =
+        prefs.getStringSet("$KEY_FAILED_URLS_PREFIX$eventId", emptySet())?.toSet().orEmpty()
+
+    fun getServerHealth(eventId: String, streamUrl: String): ServerHealth {
+        val failed = getFailedServerUrls(eventId)
+        if (streamUrl in failed) return ServerHealth.FAILED
+        if (streamUrl == getLastWorkingServerUrl(eventId)) return ServerHealth.WORKED
+        return ServerHealth.UNKNOWN
+    }
+
+    fun markServerSuccess(eventId: String, serverName: String, streamUrl: String) {
+        if (eventId.isBlank() || streamUrl.isBlank()) return
+        val updatedFailed = getFailedServerUrls(eventId).toMutableSet().apply { remove(streamUrl) }
+        prefs.edit()
+            .putString("$KEY_LAST_OK_URL_PREFIX$eventId", streamUrl)
+            .putString("$KEY_LAST_OK_NAME_PREFIX$eventId", serverName)
+            .putStringSet("$KEY_FAILED_URLS_PREFIX$eventId", updatedFailed)
+            .apply()
+        _serverHealthVersion.value = _serverHealthVersion.value + 1
+    }
+
+    fun markServerFailed(eventId: String, streamUrl: String) {
+        if (eventId.isBlank() || streamUrl.isBlank()) return
+        val updatedFailed = getFailedServerUrls(eventId).toMutableSet().apply { add(streamUrl) }
+        val editor = prefs.edit().putStringSet("$KEY_FAILED_URLS_PREFIX$eventId", updatedFailed)
+        if (getLastWorkingServerUrl(eventId) == streamUrl) {
+            editor.remove("$KEY_LAST_OK_URL_PREFIX$eventId")
+            editor.remove("$KEY_LAST_OK_NAME_PREFIX$eventId")
+        }
+        editor.apply()
+        _serverHealthVersion.value = _serverHealthVersion.value + 1
+    }
+
+    fun getOrderedSources(event: SportEvent): List<SportSource> {
+        val lastOk = getLastWorkingServerUrl(event.id)
+        val failed = getFailedServerUrls(event.id)
+        return event.sources
+            .filter { isSupportedStreamUrl(it.streamUrl) }
+            .sortedWith(
+                compareBy<SportSource> { src ->
+                    when {
+                        src.streamUrl == lastOk && src.streamUrl !in failed -> 0
+                        src.streamUrl !in failed -> 1
+                        else -> 2
+                    }
+                }.thenBy { serverQualityRank(it.serverName) }
+            )
+    }
+
+    fun areAllServersFailed(event: SportEvent): Boolean {
+        val supported = event.sources.filter { isSupportedStreamUrl(it.streamUrl) }
+        if (supported.isEmpty()) return false
+        val failed = getFailedServerUrls(event.id)
+        return supported.all { it.streamUrl in failed }
+    }
 
     fun setCustomSportsM3uUrl(url: String) {
         val clean = url.trim()
@@ -207,13 +292,13 @@ class SportsRepository @Inject constructor(
         val status = resolveStatus(dto.metaKeywords, dto.startTimestampMs, nowMs)
         val sources = dto.streamAds.orEmpty()
             .mapNotNull { ad ->
-                val url = ad.url?.trim()?.takeIf { it.startsWith("http://", true) || it.startsWith("https://", true) }
+                val url = ad.url?.trim()?.takeIf { isSupportedStreamUrl(it) }
                     ?: return@mapNotNull null
                 val title = buildString {
                     append(ad.title?.takeIf { it.isNotBlank() } ?: "Servidor")
                     ad.quality?.takeIf { it.isNotBlank() }?.let { append(" ($it)") }
                 }
-                StreamHeadersRegistry.register(url, ad.referer, ad.userAgent)
+                StreamHeadersRegistry.register(url, ad.referer, ad.userAgent, eventId = id, serverName = title)
                 SportSource(
                     serverName = title,
                     streamUrl = url,
@@ -222,6 +307,7 @@ class SportsRepository @Inject constructor(
                 )
             }
             .distinctBy { it.streamUrl }
+            .sortedBy { serverQualityRank(it.serverName) }
 
         val timeText = formatLocalTime(dto.startTimestampMs, dto.date, dto.time, status)
         val desc = dto.description?.trim().orEmpty()
@@ -303,7 +389,7 @@ class SportsRepository @Inject constructor(
                     }
                 }
                 line.startsWith("#") -> Unit
-                line.startsWith("http://", ignoreCase = true) || line.startsWith("https://", ignoreCase = true) -> {
+                isSupportedStreamUrl(line) -> {
                     val title = pendingTitle.orEmpty().trim()
                     val isStandby = title.contains("standby", ignoreCase = true) ||
                         title.contains("belum ada siaran", ignoreCase = true)
@@ -311,9 +397,10 @@ class SportsRepository @Inject constructor(
                         val parts = title.split(Regex("""\s+(?:vs\.?|VS\.?|-)\s+"""), limit = 2)
                         val home = parts[0].trim()
                         val away = parts.getOrNull(1)?.trim().orEmpty()
-                        StreamHeadersRegistry.register(line, pendingReferer, pendingUserAgent)
+                        val evId = "m3u_${serverTag.hashCode()}_${line.hashCode()}"
+                        StreamHeadersRegistry.register(line, pendingReferer, pendingUserAgent, eventId = evId, serverName = serverTag)
                         events += SportEvent(
-                            id = "m3u_${serverTag.hashCode()}_${line.hashCode()}",
+                            id = evId,
                             league = pendingGroup ?: serverTag,
                             homeTeam = home,
                             awayTeam = away,

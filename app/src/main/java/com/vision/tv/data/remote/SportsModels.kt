@@ -39,17 +39,23 @@ data class SportEvent(
     val broadcasts: List<String> = emptyList(),
     val eventUrl: String? = null
 ) {
-    fun toPlayableChannels(): List<Channel> {
+    fun toPlayableChannels(orderedSources: List<SportSource> = sources): List<Channel> {
         val label = if (awayTeam.isNotBlank()) "$homeTeam vs $awayTeam" else homeTeam
-        return sources.mapIndexed { idx, src ->
-            StreamHeadersRegistry.register(src.streamUrl, src.referer, src.userAgent)
+        return orderedSources.mapIndexed { idx, src ->
+            StreamHeadersRegistry.register(
+                url = src.streamUrl,
+                referer = src.referer,
+                userAgent = src.userAgent,
+                eventId = id,
+                serverName = src.serverName
+            )
             Channel(
                 id = "sport_${id}_$idx",
                 name = "$label · ${src.serverName}",
                 url = src.streamUrl,
                 logoUrl = homeLogo ?: awayLogo,
                 group = league,
-                backupUrl = sources.getOrNull((idx + 1) % sources.size)
+                backupUrl = orderedSources.getOrNull((idx + 1) % orderedSources.size)
                     ?.streamUrl
                     ?.takeIf { it != src.streamUrl },
                 sourceType = "sport"
@@ -62,17 +68,41 @@ data class SportEvent(
  * Registro en memoria de headers HTTP (Referer / User-Agent) por URL de stream deportivo.
  * Evita modificar el esquema Room (sin migraciones destructivas) y se lee desde PlayerScreen.
  */
+enum class ServerHealth(val label: String) {
+    WORKED("Último usado (funcionó)"),
+    FAILED("Falló antes"),
+    UNKNOWN("Desconocido")
+}
+
 object StreamHeadersRegistry {
-    data class HttpHeaders(val referer: String? = null, val userAgent: String? = null)
+    data class HttpHeaders(
+        val referer: String? = null,
+        val userAgent: String? = null,
+        val eventId: String? = null,
+        val serverName: String? = null
+    )
 
     private val map = ConcurrentHashMap<String, HttpHeaders>()
 
-    fun register(url: String, referer: String?, userAgent: String?) {
+    fun register(
+        url: String,
+        referer: String?,
+        userAgent: String?,
+        eventId: String? = null,
+        serverName: String? = null
+    ) {
         if (url.isBlank()) return
         val cleanRef = referer?.trim()?.takeIf { it.isNotBlank() }
         val cleanUa = userAgent?.trim()?.takeIf { it.isNotBlank() }
-        if (cleanRef != null || cleanUa != null) {
-            map[url] = HttpHeaders(referer = cleanRef, userAgent = cleanUa)
+        val cleanEventId = eventId?.trim()?.takeIf { it.isNotBlank() }
+        val cleanServer = serverName?.trim()?.takeIf { it.isNotBlank() }
+        if (cleanRef != null || cleanUa != null || cleanEventId != null || cleanServer != null) {
+            map[url] = HttpHeaders(
+                referer = cleanRef,
+                userAgent = cleanUa,
+                eventId = cleanEventId,
+                serverName = cleanServer
+            )
         }
     }
 

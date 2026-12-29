@@ -114,7 +114,20 @@ fun PlayerScreen(
 
     val qualityLabel = (controllerState as? PlayerState.Ready)?.qualityLabel.orEmpty()
 
-    LaunchedEffect(controllerState, mode, backupUrl, effectiveYoutubeUrl, isArchiveVod) {
+    LaunchedEffect(controllerState, mode, backupUrl, effectiveYoutubeUrl, isArchiveVod, isSportStream, activeUrl) {
+        if (isSportStream) {
+            val hdr = StreamHeadersRegistry.get(activeUrl)
+            when (controllerState) {
+                is PlayerState.Ready -> {
+                    viewModel.markSportServerSuccess(hdr?.eventId, hdr?.serverName, activeUrl)
+                }
+                is PlayerState.Error -> {
+                    viewModel.markSportServerFailed(hdr?.eventId, activeUrl)
+                }
+                else -> Unit
+            }
+            return@LaunchedEffect
+        }
         if (controllerState is PlayerState.Error) {
             when (mode) {
                 ActivePlaybackMode.PRIMARY -> {
@@ -132,7 +145,7 @@ fun PlayerScreen(
     }
 
     BackHandler {
-        viewModel.stop()
+        viewModel.resetPlayer()
         onBack()
     }
 
@@ -177,7 +190,7 @@ fun PlayerScreen(
 
     DisposableEffect(Unit) {
         onDispose {
-            viewModel.stop()
+            viewModel.resetPlayer()
         }
     }
 
@@ -192,7 +205,7 @@ fun PlayerScreen(
                     when (keyEvent.nativeKeyEvent.keyCode) {
                         NativeKeyEvent.KEYCODE_BACK,
                         NativeKeyEvent.KEYCODE_ESCAPE -> {
-                            viewModel.stop()
+                            viewModel.resetPlayer()
                             onBack()
                             true
                         }
@@ -331,9 +344,12 @@ fun PlayerScreen(
                         fontWeight = FontWeight.Bold,
                         fontSize = 15.sp
                     )
+                    val errorCode = (controllerState as? PlayerState.Error)?.code.orEmpty()
+                    val isTimeout = errorCode.contains("TIMEOUT", ignoreCase = true)
                     Text(
                         when {
-                            isSportStream -> "El servidor no respondió. Podés probar otro servidor o volver."
+                            isSportStream && isTimeout -> "Se agotó el tiempo de espera (15s). Podés reintentar o probar otro servidor."
+                            isSportStream -> "El servidor falló ($errorCode) y quedó marcado. Probá otro servidor o volvé."
                             isArchiveVod -> "El archivo MP4 no respondió. Podés reintentar o elegir otro título."
                             else -> "Este canal no respondió en este momento."
                         },
@@ -343,15 +359,31 @@ fun PlayerScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         if (isSportStream && canZap) {
                             Button(
-                                onClick = { onSelectIndex(currentIndex + 1) },
+                                onClick = {
+                                    viewModel.resetPlayer()
+                                    onSelectIndex(currentIndex + 1)
+                                },
                                 colors = ButtonDefaults.buttonColors(containerColor = VisionColors.Primary)
                             ) {
                                 Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text("Probar otro servidor")
                             }
+                            if (isTimeout) {
+                                OutlinedButton(onClick = {
+                                    val hdr = StreamHeadersRegistry.get(activeUrl)
+                                    viewModel.play(
+                                        url = activeUrl,
+                                        isVod = false,
+                                        referer = hdr?.referer,
+                                        userAgent = hdr?.userAgent
+                                    )
+                                }) {
+                                    Text("Reintentar", color = VisionColors.TextPrimary)
+                                }
+                            }
                             OutlinedButton(onClick = {
-                                viewModel.stop()
+                                viewModel.resetPlayer()
                                 onBack()
                             }) {
                                 Text("Volver", color = VisionColors.Gold)
@@ -375,7 +407,7 @@ fun PlayerScreen(
                             }
                             if (isArchiveVod || isSportStream) {
                                 OutlinedButton(onClick = {
-                                    viewModel.stop()
+                                    viewModel.resetPlayer()
                                     onBack()
                                 }) {
                                     Text(if (isSportStream) "Volver" else "Elegir otro", color = VisionColors.Gold)
@@ -420,7 +452,7 @@ fun PlayerScreen(
                 ) {
                     Surface(
                         onClick = {
-                            viewModel.stop()
+                            viewModel.resetPlayer()
                             onBack()
                         },
                         shape = RoundedCornerShape(10.dp),

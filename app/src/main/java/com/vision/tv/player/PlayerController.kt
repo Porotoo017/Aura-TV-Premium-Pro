@@ -53,6 +53,7 @@ class PlayerController @Inject constructor(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var exoPlayer: ExoPlayer? = null
     private var trackSelector: DefaultTrackSelector? = null
+    private var playerListener: Player.Listener? = null
     private var retryJob: Job? = null
     private var stallJob: Job? = null
     private var currentUrl: String? = null
@@ -156,7 +157,7 @@ class PlayerController @Inject constructor(
             .setHandleAudioBecomingNoisy(true)
             .build()
             .also { player ->
-                player.addListener(object : Player.Listener {
+                val listener = object : Player.Listener {
                     override fun onRenderedFirstFrame() {
                         hasRenderedFirstFrame = true
                         stallJob?.cancel()
@@ -209,7 +210,9 @@ class PlayerController @Inject constructor(
                             }
                         }
                     }
-                })
+                }
+                playerListener = listener
+                player.addListener(listener)
             }
     }
 
@@ -252,8 +255,19 @@ class PlayerController @Inject constructor(
             _state.value = PlayerState.Error("URL invalida")
             return
         }
-        retryJob?.cancel()
-        stallJob?.cancel()
+        // Al cambiar de evento o servidor, destruir completamente la instancia anterior
+        // para no arrastrar buffers viejos, MediaItems ni listeners duplicados.
+        if (currentUrl != null && currentUrl != url) {
+            resetPlayer()
+        } else {
+            retryJob?.cancel()
+            stallJob?.cancel()
+            exoPlayer?.apply {
+                playWhenReady = false
+                stop()
+                clearMediaItems()
+            }
+        }
         retryCount = 0
         currentUrl = url
         currentIsVod = isVod
@@ -264,8 +278,6 @@ class PlayerController @Inject constructor(
         _state.value = PlayerState.Buffering(isInitialLoad = true)
 
         val player = getPlayer()
-        player.stop()
-        player.clearMediaItems()
         player.setMediaSource(buildMediaSource(url))
         if (startPositionMs > 0L) {
             player.seekTo(startPositionMs)
@@ -292,6 +304,8 @@ class PlayerController @Inject constructor(
         stallJob?.cancel()
         retryCount = 0
         currentUrl = null
+        currentReferer = null
+        currentUserAgent = null
         hasRenderedFirstFrame = false
         currentQualityLabel = ""
         exoPlayer?.apply {
@@ -302,15 +316,31 @@ class PlayerController @Inject constructor(
         _state.value = PlayerState.Idle
     }
 
-    fun release() {
+    fun resetPlayer() {
         retryJob?.cancel()
         stallJob?.cancel()
+        retryCount = 0
         currentUrl = null
-        scope.coroutineContext[Job]?.cancel()
-        exoPlayer?.release()
+        currentReferer = null
+        currentUserAgent = null
+        hasRenderedFirstFrame = false
+        currentQualityLabel = ""
+        exoPlayer?.let { player ->
+            runCatching { player.playWhenReady = false }
+            runCatching { player.stop() }
+            runCatching { player.clearMediaItems() }
+            playerListener?.let { listener -> runCatching { player.removeListener(listener) } }
+            runCatching { player.release() }
+        }
+        playerListener = null
         exoPlayer = null
         trackSelector = null
         _state.value = PlayerState.Idle
+    }
+
+    fun release() {
+        resetPlayer()
+        scope.coroutineContext[Job]?.cancel()
     }
 
     @OptIn(UnstableApi::class)
@@ -339,7 +369,7 @@ class PlayerController @Inject constructor(
     }
 
     companion object {
-        private const val STALL_TIMEOUT_MS = 9_000L
+        private const val STALL_TIMEOUT_MS = 15_000L
         private const val VOD_STALL_TIMEOUT_MS = 20_000L
     }
 }

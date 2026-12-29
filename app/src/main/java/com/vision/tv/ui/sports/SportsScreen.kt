@@ -79,6 +79,8 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.vision.tv.data.model.Channel
 import com.vision.tv.data.remote.OfficialPlatformOption
+import com.vision.tv.data.remote.ServerHealth
+import com.vision.tv.data.remote.SportSource
 import com.vision.tv.data.remote.OfficialSportsPlatforms
 import com.vision.tv.data.remote.SportCategory
 import com.vision.tv.data.remote.SportEvent
@@ -110,7 +112,12 @@ fun SportsScreen(
     allChannels: List<Channel>,
     customSportsChannels: List<Channel>,
     searchQuery: String,
+    serverHealthVersion: Int,
     matchChannels: (SportEvent) -> List<Channel>,
+    getOrderedSources: (SportEvent) -> List<SportSource>,
+    getServerHealth: (String, String) -> ServerHealth,
+    getLastWorkingUrl: (String) -> String?,
+    areAllServersFailed: (SportEvent) -> Boolean,
     onAcceptDisclaimer: () -> Unit,
     onRefresh: () -> Unit,
     onPlayChannel: (List<Channel>, Int) -> Unit,
@@ -294,8 +301,11 @@ fun SportsScreen(
                             event = event,
                             liveAlpha = liveAlpha,
                             onClick = {
-                                if (event.sources.size == 1) {
-                                    val playable = event.toPlayableChannels()
+                                val ordered = getOrderedSources(event)
+                                val hasLastOk = getLastWorkingUrl(event.id) != null
+                                val allFailed = areAllServersFailed(event)
+                                if (ordered.size == 1 && !allFailed && !hasLastOk) {
+                                    val playable = event.toPlayableChannels(ordered)
                                     if (playable.isNotEmpty()) {
                                         onPlayChannel(playable, 0)
                                         return@SportEventCard
@@ -335,10 +345,18 @@ fun SportsScreen(
     }
 
     selectedEvent?.let { event ->
+        val orderedSources = remember(event, serverHealthVersion) { getOrderedSources(event) }
+        val lastWorkingUrl = remember(event, serverHealthVersion) { getLastWorkingUrl(event.id) }
+        val allFailed = remember(event, serverHealthVersion) { areAllServersFailed(event) }
         val matchingChannels = remember(event, allChannels) { matchChannels(event) }
         val officialOptions = remember(event) { OfficialSportsPlatforms.optionsFor(event) }
         SportServerSelectionDialog(
             event = event,
+            orderedSources = orderedSources,
+            lastWorkingUrl = lastWorkingUrl,
+            allFailed = allFailed,
+            getServerHealth = getServerHealth,
+            serverHealthVersion = serverHealthVersion,
             matchingChannels = matchingChannels,
             customSportsChannels = customSportsChannels,
             officialOptions = officialOptions,
@@ -553,6 +571,11 @@ private fun TeamLogo(name: String, logoUrl: String?) {
 @Composable
 private fun SportServerSelectionDialog(
     event: SportEvent,
+    orderedSources: List<SportSource>,
+    lastWorkingUrl: String?,
+    allFailed: Boolean,
+    getServerHealth: (String, String) -> ServerHealth,
+    serverHealthVersion: Int,
     matchingChannels: List<Channel>,
     customSportsChannels: List<Channel>,
     officialOptions: List<OfficialPlatformOption>,
@@ -561,7 +584,14 @@ private fun SportServerSelectionDialog(
     onOpenSettings: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    val playableEventChannels = remember(event) { event.toPlayableChannels() }
+    val playableEventChannels = remember(event, orderedSources) { event.toPlayableChannels(orderedSources) }
+    val rememberedIdx = remember(orderedSources, lastWorkingUrl, serverHealthVersion) {
+        if (lastWorkingUrl == null) -1
+        else orderedSources.indexOfFirst {
+            it.streamUrl == lastWorkingUrl && getServerHealth(event.id, it.streamUrl) != ServerHealth.FAILED
+        }
+    }
+    var showAllServers by remember(event.id, rememberedIdx) { mutableStateOf(rememberedIdx < 0) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -586,17 +616,100 @@ private fun SportServerSelectionDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                if (playableEventChannels.isNotEmpty()) {
+                if (allFailed) {
+                    Surface(
+                        color = VisionColors.Error.copy(alpha = 0.16f),
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, VisionColors.Error.copy(alpha = 0.5f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "Ningún servidor disponible en este momento. Probá otro evento o reintentá más tarde.",
+                            color = Color.White,
+                            fontSize = 12.sp,
+                            modifier = Modifier.padding(10.dp)
+                        )
+                    }
+                }
+
+                if (rememberedIdx >= 0 && playableEventChannels.isNotEmpty()) {
+                    val savedSrc = orderedSources[rememberedIdx]
+                    Surface(
+                        color = VisionColors.Accent.copy(alpha = 0.14f),
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, VisionColors.Accent.copy(alpha = 0.55f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "Último usado (funcionó): ${savedSrc.serverName}",
+                                color = VisionColors.Accent,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Button(
+                                    onClick = { onPlayChannel(playableEventChannels, rememberedIdx) },
+                                    colors = ButtonDefaults.buttonColors(containerColor = VisionColors.Accent, contentColor = Color.Black),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text("Usar el de antes", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                }
+                                OutlinedButton(
+                                    onClick = { showAllServers = true },
+                                    border = BorderStroke(1.dp, VisionColors.Border),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text("Cambiar servidor", fontSize = 12.sp, color = Color.White)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (playableEventChannels.isNotEmpty() && showAllServers) {
                     Text("Seleccioná un servidor (Media3):", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    playableEventChannels.forEachIndexed { idx, ch ->
+                    playableEventChannels.forEachIndexed { idx, _ ->
+                        val src = orderedSources[idx]
+                        val health = getServerHealth(event.id, src.streamUrl)
+                        val badgeColor = when (health) {
+                            ServerHealth.WORKED -> VisionColors.Accent
+                            ServerHealth.FAILED -> VisionColors.Error
+                            ServerHealth.UNKNOWN -> VisionColors.TextSecondary
+                        }
+                        val btnColor = if (health == ServerHealth.FAILED) VisionColors.SurfaceElevated else VisionColors.Primary
                         Button(
                             onClick = { onPlayChannel(playableEventChannels, idx) },
-                            colors = ButtonDefaults.buttonColors(containerColor = VisionColors.Primary, contentColor = Color.White),
+                            colors = ButtonDefaults.buttonColors(containerColor = btnColor, contentColor = Color.White),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(event.sources[idx].serverName, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalAlignment = Alignment.Start
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        src.serverName,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                                Text(
+                                    text = health.label,
+                                    color = badgeColor,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
                         }
                     }
                 }

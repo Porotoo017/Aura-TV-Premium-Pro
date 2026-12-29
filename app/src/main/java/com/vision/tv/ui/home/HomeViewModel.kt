@@ -9,7 +9,9 @@ import com.vision.tv.data.SportsRepository
 import com.vision.tv.data.model.Channel
 import com.vision.tv.data.model.TmdbCatalogEntity
 import com.vision.tv.data.remote.ArchiveItem
+import com.vision.tv.data.remote.ServerHealth
 import com.vision.tv.data.remote.SportEvent
+import com.vision.tv.data.remote.SportSource
 import com.vision.tv.data.remote.WatchProvider
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
@@ -49,6 +51,7 @@ data class HomeUiState(
     val isLoadingSports: Boolean = false,
     val sportsError: String? = null,
     val sportsDisclaimerAccepted: Boolean = false,
+    val sportsServerHealthVersion: Int = 0,
     val searchResults: List<TmdbCatalogEntity> = emptyList(),
     val selectedImdbRating: String? = null,
     val selectedProvidersAr: List<WatchProvider> = emptyList(),
@@ -123,6 +126,11 @@ class HomeViewModel @Inject constructor(
         }
 
         _state.update { it.copy(sportsDisclaimerAccepted = sportsRepository.isLegalDisclaimerAccepted()) }
+        viewModelScope.launch {
+            sportsRepository.serverHealthVersion.collect { v ->
+                _state.update { it.copy(sportsServerHealthVersion = v) }
+            }
+        }
         loadInitialArchiveCatalog()
         loadSportsEvents(forceRefresh = false)
         refreshCatalog(forceRefresh = false)
@@ -516,4 +524,16 @@ class HomeViewModel @Inject constructor(
 
     fun matchingLiveChannelsForSport(event: SportEvent): List<Channel> =
         sportsRepository.findMatchingLiveChannels(event, _state.value.channels)
+
+    fun orderedSourcesForSport(event: SportEvent): List<SportSource> =
+        sportsRepository.getOrderedSources(event)
+
+    fun serverHealthForSport(eventId: String, streamUrl: String): ServerHealth =
+        sportsRepository.getServerHealth(eventId, streamUrl)
+
+    fun lastWorkingServerUrlForSport(eventId: String): String? =
+        sportsRepository.getLastWorkingServerUrl(eventId)
+
+    fun allServersFailedForSport(event: SportEvent): Boolean =
+        sportsRepository.areAllServersFailed(event)
 }
