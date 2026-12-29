@@ -28,6 +28,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
@@ -68,10 +69,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -116,6 +120,7 @@ fun HomeScreen(
     }
     val query = state.searchQuery.trim()
     val isGlobalSearchActive = query.length >= 2
+    val isSportsCompact = activeSection == AuraSection.SPORTS
     var selectedMedia by remember { mutableStateOf<TmdbCatalogEntity?>(null) }
 
     val matchingChannels = remember(state.channels, query) {
@@ -156,14 +161,14 @@ fun HomeScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = 16.dp, vertical = if (isSportsCompact) 4.dp else 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
-                        .size(36.dp)
+                        .size(if (isSportsCompact) 30.dp else 36.dp)
                         .clip(RoundedCornerShape(10.dp))
                         .background(VisionColors.Primary),
                     contentAlignment = Alignment.Center
@@ -172,7 +177,7 @@ fun HomeScreen(
                         imageVector = Icons.Rounded.LiveTv,
                         contentDescription = null,
                         tint = Color.White,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(if (isSportsCompact) 17.dp else 20.dp)
                     )
                 }
                 Spacer(modifier = Modifier.width(10.dp))
@@ -218,55 +223,114 @@ fun HomeScreen(
             }
         }
 
-        // Buscador global en vivo (TODOS los títulos de TMDB + canales AR)
-        OutlinedTextField(
-            value = state.searchQuery,
-            onValueChange = { viewModel.updateSearchQuery(it) },
-            placeholder = {
-                Text(
-                    "Buscar cualquier película, serie o canal...",
-                    color = VisionColors.TextSecondary,
-                    fontSize = 13.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            },
-            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = VisionColors.Gold) },
-            trailingIcon = when {
-                state.isSearching -> {
-                    {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp,
-                            color = VisionColors.Gold
+        // Buscador global en vivo (TODOS los títulos de TMDB + canales AR; compacto en Deportes)
+        if (isSportsCompact) {
+            var searchFocused by remember { mutableStateOf(false) }
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = if (searchFocused) VisionColors.SurfaceElevated else VisionColors.Surface,
+                border = BorderStroke(1.dp, if (searchFocused) VisionColors.Gold else VisionColors.Border),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .height(34.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 12.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Search,
+                        contentDescription = null,
+                        tint = VisionColors.Gold,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                        if (state.searchQuery.isEmpty()) {
+                            Text(
+                                text = "Buscar partido, equipo o liga...",
+                                color = VisionColors.TextSecondary,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        BasicTextField(
+                            value = state.searchQuery,
+                            onValueChange = { viewModel.updateSearchQuery(it) },
+                            singleLine = true,
+                            textStyle = TextStyle(color = Color.White, fontSize = 12.sp),
+                            cursorBrush = SolidColor(VisionColors.Gold),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .onFocusChanged { searchFocused = it.isFocused }
+                        )
+                    }
+                    if (state.searchQuery.isNotEmpty()) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = "Limpiar",
+                            tint = VisionColors.TextSecondary,
+                            modifier = Modifier
+                                .size(16.dp)
+                                .clickable { viewModel.updateSearchQuery("") }
                         )
                     }
                 }
-                state.searchQuery.isNotEmpty() -> {
-                    {
-                        IconButton(onClick = { viewModel.updateSearchQuery("") }) {
-                            Icon(Icons.Rounded.Close, contentDescription = "Limpiar", tint = VisionColors.TextSecondary)
+            }
+        } else {
+            OutlinedTextField(
+                value = state.searchQuery,
+                onValueChange = { viewModel.updateSearchQuery(it) },
+                placeholder = {
+                    Text(
+                        "Buscar cualquier película, serie o canal...",
+                        color = VisionColors.TextSecondary,
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                },
+                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = VisionColors.Gold) },
+                trailingIcon = when {
+                    state.isSearching -> {
+                        {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                                color = VisionColors.Gold
+                            )
                         }
                     }
-                }
-                else -> null
-            },
-            singleLine = true,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp),
-            shape = RoundedCornerShape(12.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = VisionColors.Gold,
-                unfocusedBorderColor = VisionColors.Border,
-                focusedContainerColor = VisionColors.SurfaceElevated,
-                unfocusedContainerColor = VisionColors.Surface,
-                focusedTextColor = Color.White,
-                unfocusedTextColor = Color.White
+                    state.searchQuery.isNotEmpty() -> {
+                        {
+                            IconButton(onClick = { viewModel.updateSearchQuery("") }) {
+                                Icon(Icons.Rounded.Close, contentDescription = "Limpiar", tint = VisionColors.TextSecondary)
+                            }
+                        }
+                    }
+                    else -> null
+                },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                shape = RoundedCornerShape(12.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = VisionColors.Gold,
+                    unfocusedBorderColor = VisionColors.Border,
+                    focusedContainerColor = VisionColors.SurfaceElevated,
+                    unfocusedContainerColor = VisionColors.Surface,
+                    focusedTextColor = Color.White,
+                    unfocusedTextColor = Color.White
+                )
             )
-        )
+        }
 
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(if (isSportsCompact) 4.dp else 10.dp))
 
         // Pestañas horizontales
         LazyRow(
@@ -313,7 +377,7 @@ fun HomeScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(if (isSportsCompact) 2.dp else 10.dp))
 
         // Contenido principal
         when {

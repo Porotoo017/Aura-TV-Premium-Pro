@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
@@ -163,164 +164,172 @@ fun SportsScreen(
         }
     }
 
-    Column(
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(minSize = 270.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier
             .fillMaxSize()
             .background(VisionColors.Background)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                text = "Deportes · ${filteredEvents.size} eventos",
-                color = VisionColors.TextPrimary,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold
-            )
-            OutlinedButton(
-                onClick = onRefresh,
-                enabled = !isLoading,
-                shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(1.dp, VisionColors.Border),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+        // Cabecera compacta (scrollea junto con la grilla en Android TV)
+        item(key = "sports_header", span = { GridItemSpan(maxLineSpan) }) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Icon(Icons.Rounded.Refresh, contentDescription = null, tint = VisionColors.Gold, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Actualizar", color = VisionColors.TextPrimary, fontSize = 12.sp)
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Deportes · ${filteredEvents.size} eventos",
+                        color = VisionColors.TextPrimary,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "Fútbol de ascenso gratis y legal (requiere app LPF Play)",
+                        color = VisionColors.TextSecondary,
+                        fontSize = 10.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    LpfPlayCompactButton(onClick = { openLpfPlay(context) })
+                    CompactHeaderActionButton(
+                        label = "Actualizar",
+                        enabled = !isLoading,
+                        onClick = onRefresh
+                    )
+                }
             }
         }
 
-        // Tarjeta destacada oficial LPF Play (Fútbol Argentino / Ascenso)
-        LpfPlayBannerCard(
-            onClick = { openLpfPlay(context) },
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-        )
-
-        // Filtros horizontales de estado
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            items(StatusFilter.entries) { filter ->
-                val selected = selectedStatus == filter
-                FilterChip(
-                    selected = selected,
-                    onClick = { selectedStatus = filter },
-                    label = { Text(filter.label, fontSize = 12.sp) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = if (filter == StatusFilter.LIVE) VisionColors.LiveRed else VisionColors.Primary,
-                        selectedLabelColor = Color.White,
-                        containerColor = VisionColors.SurfaceCard,
-                        labelColor = VisionColors.TextSecondary
-                    ),
-                    border = FilterChipDefaults.filterChipBorder(
-                        enabled = true,
+        // Una sola fila compacta de filtros: Estado | Categoría (scrollea con la grilla)
+        item(key = "sports_filters", span = { GridItemSpan(maxLineSpan) }) {
+            LazyRow(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                items(StatusFilter.entries) { filter ->
+                    val selected = selectedStatus == filter
+                    SportFilterChip(
+                        label = filter.label,
                         selected = selected,
-                        borderColor = if (selected) VisionColors.Primary else VisionColors.Border
+                        selectedColor = if (filter == StatusFilter.LIVE) VisionColors.LiveRed else VisionColors.Primary,
+                        selectedContentColor = Color.White,
+                        onClick = { selectedStatus = filter }
                     )
-                )
+                }
+                item(key = "filter_divider") {
+                    Box(
+                        modifier = Modifier
+                            .padding(horizontal = 2.dp)
+                            .width(1.dp)
+                            .height(20.dp)
+                            .background(VisionColors.Border)
+                    )
+                }
+                val categories: List<SportCategory?> = listOf(null) + SportCategory.entries
+                items(categories) { cat ->
+                    val selected = selectedCategory == cat
+                    SportFilterChip(
+                        label = cat?.label ?: "Todos",
+                        selected = selected,
+                        selectedColor = VisionColors.Gold,
+                        selectedContentColor = Color.Black,
+                        leadingIcon = cat.icon(),
+                        onClick = { selectedCategory = cat }
+                    )
+                }
             }
         }
-
-        // Categorías con iconos
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 2.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            val categories: List<SportCategory?> = listOf(null) + SportCategory.entries
-            items(categories) { cat ->
-                val selected = selectedCategory == cat
-                FilterChip(
-                    selected = selected,
-                    onClick = { selectedCategory = cat },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = cat.icon(),
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    },
-                    label = { Text(cat?.label ?: "Todos", fontSize = 12.sp) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = VisionColors.Gold,
-                        selectedLabelColor = Color.Black,
-                        selectedLeadingIconColor = Color.Black,
-                        containerColor = VisionColors.SurfaceCard,
-                        labelColor = VisionColors.TextSecondary,
-                        iconColor = VisionColors.TextSecondary
-                    )
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(8.dp))
 
         when {
             isLoading && events.isEmpty() -> {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        CircularProgressIndicator(color = VisionColors.Gold)
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Text("Cargando partidos y canales deportivos...", color = VisionColors.TextSecondary, fontSize = 14.sp)
+                item(key = "sports_loading", span = { GridItemSpan(maxLineSpan) }) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 40.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            CircularProgressIndicator(color = VisionColors.Gold)
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Text(
+                                "Cargando partidos y canales deportivos...",
+                                color = VisionColors.TextSecondary,
+                                fontSize = 14.sp
+                            )
+                        }
                     }
                 }
             }
 
             filteredEvents.isEmpty() -> {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.padding(24.dp)
+                item(key = "sports_empty", span = { GridItemSpan(maxLineSpan) }) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 36.dp),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Rounded.SportsSoccer, contentDescription = null, tint = VisionColors.Gold, modifier = Modifier.size(40.dp))
-                        Text(
-                            text = error ?: "No hay eventos deportivos para este filtro.",
-                            color = VisionColors.TextSecondary,
-                            fontSize = 14.sp,
-                            textAlign = TextAlign.Center
-                        )
-                        Button(
-                            onClick = onRefresh,
-                            colors = ButtonDefaults.buttonColors(containerColor = VisionColors.Primary)
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.padding(16.dp)
                         ) {
-                            Text("Reintentar", color = Color.White)
+                            Icon(
+                                Icons.Rounded.SportsSoccer,
+                                contentDescription = null,
+                                tint = VisionColors.Gold,
+                                modifier = Modifier.size(36.dp)
+                            )
+                            Text(
+                                text = error ?: "No hay eventos deportivos para este filtro.",
+                                color = VisionColors.TextSecondary,
+                                fontSize = 13.sp,
+                                textAlign = TextAlign.Center
+                            )
+                            Button(
+                                onClick = onRefresh,
+                                colors = ButtonDefaults.buttonColors(containerColor = VisionColors.Primary)
+                            ) {
+                                Text("Reintentar", color = Color.White)
+                            }
                         }
                     }
                 }
             }
 
             else -> {
-                LazyVerticalGrid(
-                    columns = GridCells.Adaptive(minSize = 290.dp),
-                    contentPadding = PaddingValues(16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    items(filteredEvents, key = { "${it.category.name}_${it.id}" }) { event ->
-                        SportEventCard(
-                            event = event,
-                            liveAlpha = liveAlpha,
-                            onClick = {
-                                val ordered = getOrderedSources(event)
-                                val hasLastOk = getLastWorkingUrl(event.id) != null
-                                val allFailed = areAllServersFailed(event)
-                                if (ordered.size == 1 && !allFailed && !hasLastOk) {
-                                    val playable = event.toPlayableChannels(ordered)
-                                    if (playable.isNotEmpty()) {
-                                        onPlayChannel(playable, 0)
-                                        return@SportEventCard
-                                    }
+                items(filteredEvents, key = { "${it.category.name}_${it.id}" }) { event ->
+                    SportEventCard(
+                        event = event,
+                        liveAlpha = liveAlpha,
+                        onClick = {
+                            val ordered = getOrderedSources(event)
+                            val hasLastOk = getLastWorkingUrl(event.id) != null
+                            val allFailed = areAllServersFailed(event)
+                            if (ordered.size == 1 && !allFailed && !hasLastOk) {
+                                val playable = event.toPlayableChannels(ordered)
+                                if (playable.isNotEmpty()) {
+                                    onPlayChannel(playable, 0)
+                                    return@SportEventCard
                                 }
-                                selectedEvent = event
                             }
-                        )
-                    }
+                            selectedEvent = event
+                        }
+                    )
                 }
             }
         }
@@ -404,8 +413,8 @@ private fun SportEventCard(
             .clickable(onClick = onClick)
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -429,7 +438,7 @@ private fun SportEventCard(
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                         ) {
                             Box(
                                 modifier = Modifier
@@ -451,7 +460,7 @@ private fun SportEventCard(
                             color = statusColor,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                         )
                     }
                 }
@@ -528,13 +537,14 @@ private fun TeamBadge(
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+        verticalArrangement = Arrangement.spacedBy(3.dp)
     ) {
         TeamLogo(name = name, logoUrl = logoUrl)
         Text(
             text = name,
             color = VisionColors.TextPrimary,
-            fontSize = 12.sp,
+            fontSize = 11.sp,
+            lineHeight = 13.sp,
             fontWeight = FontWeight.Medium,
             maxLines = 2,
             textAlign = TextAlign.Center,
@@ -551,7 +561,7 @@ private fun TeamLogo(name: String, logoUrl: String?) {
             contentDescription = name,
             contentScale = ContentScale.Fit,
             modifier = Modifier
-                .size(40.dp)
+                .size(34.dp)
                 .clip(CircleShape)
                 .background(VisionColors.SurfaceElevated)
                 .padding(4.dp)
@@ -560,7 +570,7 @@ private fun TeamLogo(name: String, logoUrl: String?) {
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
-                .size(40.dp)
+                .size(34.dp)
                 .clip(CircleShape)
                 .background(VisionColors.SurfaceElevated)
         ) {
@@ -802,74 +812,142 @@ private const val LPF_PLAY_PACKAGE_FALLBACK = "ar.gob.afa.lpfplay"
 private const val LPF_PLAY_WEB_URL = "https://www.lpfplay.com.ar"
 
 @Composable
-private fun LpfPlayBannerCard(
+private fun SportFilterChip(
+    label: String,
+    selected: Boolean,
+    selectedColor: Color,
+    selectedContentColor: Color,
+    leadingIcon: ImageVector? = null,
+    onClick: () -> Unit
+) {
+    var focused by remember { mutableStateOf(false) }
+    val borderColor = when {
+        focused && selected && selectedColor == VisionColors.Gold -> Color.White
+        focused -> VisionColors.BorderFocused
+        selected -> selectedColor
+        else -> VisionColors.Border
+    }
+    val contentColor = if (selected) selectedContentColor else VisionColors.TextSecondary
+    Surface(
+        shape = RoundedCornerShape(9.dp),
+        color = if (selected) selectedColor else VisionColors.SurfaceCard,
+        border = BorderStroke(if (focused) 2.dp else 1.dp, borderColor),
+        modifier = Modifier
+            .height(31.dp)
+            .onFocusChanged { focused = it.isFocused }
+            .focusable()
+            .clickable(onClick = onClick)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.padding(horizontal = 10.dp)
+        ) {
+            if (leadingIcon != null) {
+                Icon(
+                    imageVector = leadingIcon,
+                    contentDescription = null,
+                    tint = contentColor,
+                    modifier = Modifier.size(14.dp)
+                )
+            }
+            Text(
+                text = label,
+                color = contentColor,
+                fontSize = 11.5.sp,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
+private fun CompactHeaderActionButton(
+    label: String,
+    enabled: Boolean,
+    onClick: () -> Unit
+) {
+    var focused by remember { mutableStateOf(false) }
+    Surface(
+        shape = RoundedCornerShape(9.dp),
+        color = if (focused) VisionColors.SurfaceCardFocused else VisionColors.SurfaceCard,
+        border = BorderStroke(
+            width = if (focused) 2.dp else 1.dp,
+            color = if (focused) VisionColors.BorderFocused else VisionColors.Border
+        ),
+        modifier = Modifier
+            .height(32.dp)
+            .alpha(if (enabled) 1f else 0.5f)
+            .onFocusChanged { focused = it.isFocused }
+            .focusable(enabled = enabled)
+            .clickable(enabled = enabled, onClick = onClick)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            modifier = Modifier.padding(horizontal = 10.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Refresh,
+                contentDescription = null,
+                tint = VisionColors.Gold,
+                modifier = Modifier.size(15.dp)
+            )
+            Text(
+                text = label,
+                color = VisionColors.TextPrimary,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
+private fun LpfPlayCompactButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var focused by remember { mutableStateOf(false) }
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(9.dp),
         color = if (focused) Color(0xFF16324F) else Color(0xFF10243A),
         border = BorderStroke(
             width = if (focused) 2.dp else 1.dp,
             color = if (focused) VisionColors.BorderFocused else Color(0xFF2D6CA2)
         ),
         modifier = modifier
-            .fillMaxWidth()
+            .height(32.dp)
             .onFocusChanged { focused = it.isFocused }
             .focusable()
             .clickable(onClick = onClick)
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+            modifier = Modifier.padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.weight(1f)
-            ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xFF74ACDF).copy(alpha = 0.22f))
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.SportsSoccer,
-                        contentDescription = null,
-                        tint = Color(0xFF74ACDF),
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = "Ver Fútbol Argentino (LPF Play)",
-                        color = Color.White,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = "Fútbol de ascenso gratis y legal. Requiere tener instalada LPF Play en la TV.",
-                        color = Color(0xFFCBD5E1),
-                        fontSize = 11.sp,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-            Spacer(Modifier.width(10.dp))
+            Icon(
+                imageVector = Icons.Rounded.SportsSoccer,
+                contentDescription = null,
+                tint = Color(0xFF74ACDF),
+                modifier = Modifier.size(15.dp)
+            )
+            Text(
+                text = "Ver Fútbol Argentino (LPF Play)",
+                color = Color.White,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
             Icon(
                 imageVector = Icons.Rounded.OpenInNew,
                 contentDescription = "Abrir LPF Play",
                 tint = VisionColors.Gold,
-                modifier = Modifier.size(20.dp)
+                modifier = Modifier.size(14.dp)
             )
         }
     }
