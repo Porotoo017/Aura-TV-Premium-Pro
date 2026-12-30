@@ -87,6 +87,15 @@ import com.vision.tv.data.remote.SportCategory
 import com.vision.tv.data.remote.SportEvent
 import com.vision.tv.data.remote.SportEventStatus
 import com.vision.tv.ui.theme.VisionColors
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
 
 private enum class StatusFilter(val label: String) {
     ALL("Todos"),
@@ -509,8 +518,8 @@ private fun SportEventCard(
             ) {
                 val info = when {
                     event.sources.isNotEmpty() -> "${event.sources.size} servidor${if (event.sources.size == 1) "" else "es"}"
-                    event.broadcasts.isNotEmpty() -> event.broadcasts.joinToString(" · ")
-                    else -> "Ver opciones"
+                    event.broadcasts.isNotEmpty() -> "TV oficial: ${event.broadcasts.joinToString(" · ")}"
+                    else -> "Solo TV oficial"
                 }
                 Text(
                     text = info,
@@ -584,6 +593,70 @@ private fun TeamLogo(name: String, logoUrl: String?) {
     }
 }
 
+private enum class LiveProbeState(val label: String) {
+    CHECKING("Verificando..."),
+    ONLINE("Disponible"),
+    OFFLINE("No responde")
+}
+
+private const val PROBE_CACHE_TTL_MS = 2 * 60 * 1000L
+private val liveProbeCache = ConcurrentHashMap<String, Pair<Long, LiveProbeState>>()
+
+private val sportProbeClient: OkHttpClient by lazy {
+    OkHttpClient.Builder()
+        .connectTimeout(3500, TimeUnit.MILLISECONDS)
+        .readTimeout(3500, TimeUnit.MILLISECONDS)
+        .followRedirects(true)
+        .followSslRedirects(true)
+        .build()
+}
+
+private suspend fun probeStreamSource(src: SportSource): LiveProbeState {
+    val now = System.currentTimeMillis()
+    liveProbeCache[src.streamUrl]?.let { (ts, cachedState) ->
+        if (now - ts < PROBE_CACHE_TTL_MS && cachedState != LiveProbeState.CHECKING) {
+            return cachedState
+        }
+    }
+    return withContext(Dispatchers.IO) {
+        val result = try {
+            val reqBuilder = Request.Builder()
+                .url(src.streamUrl)
+                .header(
+                    "User-Agent",
+                    src.userAgent?.takeIf { it.isNotBlank() }
+                        ?: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+                )
+            src.referer?.takeIf { it.isNotBlank() }?.let { ref ->
+                reqBuilder.header("Referer", ref)
+            }
+            sportProbeClient.newCall(reqBuilder.get().build()).execute().use { resp ->
+                if (!resp.isSuccessful) {
+                    LiveProbeState.OFFLINE
+                } else {
+                    val contentType = resp.header("Content-Type").orEmpty().lowercase()
+                    val bodyStream = resp.body?.byteStream()
+                    val buf = ByteArray(256)
+                    val read = if (bodyStream != null) runCatching { bodyStream.read(buf) }.getOrDefault(0) else 0
+                    val sample = if (read > 0) String(buf, 0, read, Charsets.UTF_8).lowercase() else ""
+                    val isHtmlError = sample.contains("<!doctype html") || sample.contains("<html")
+                    val looksLikeStream = sample.contains("#extm3u") ||
+                        contentType.contains("mpegurl") ||
+                        contentType.contains("video") ||
+                        contentType.contains("mp2t") ||
+                        contentType.contains("octet-stream") ||
+                        (!isHtmlError && read > 0)
+                    if (looksLikeStream) LiveProbeState.ONLINE else LiveProbeState.OFFLINE
+                }
+            }
+        } catch (_: Exception) {
+            LiveProbeState.OFFLINE
+        }
+        liveProbeCache[src.streamUrl] = System.currentTimeMillis() to result
+        result
+    }
+}
+
 @Composable
 private fun SportServerSelectionDialog(
     event: SportEvent,
@@ -600,14 +673,58 @@ private fun SportServerSelectionDialog(
     onOpenSettings: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    val playableEventChannels = remember(event, orderedSources) { event.toPlayableChannels(orderedSources) }
-    val rememberedIdx = remember(orderedSources, lastWorkingUrl, serverHealthVersion) {
+    // Sondeo rápido en paralelo para detectar enlaces caídos antes de esperar 15s en el reproductor
+    var probeStates by remember(event.id, orderedSources) {
+        val init = orderedSources.associate { src ->
+            val cached = liveProbeCache[src.streamUrl]?.takeIf { System.currentTimeMillis() - it.first < PROBE_CACHE_TTL_MS }?.second
+            src.streamUrl to (cached ?: LiveProbeState.CHECKING)
+        }
+        mutableStateOf(init)
+    }
+
+    LaunchedEffect(event.id, orderedSources) {
+        val toProbe = orderedSources.filter { src ->
+            val cached = liveProbeCache[src.streamUrl]
+            cached == null || System.currentTimeMillis() - cached.first >= PROBE_CACHE_TTL_MS
+        }
+        if (toProbe.isNotEmpty()) {
+            val results = coroutineScope {
+                toProbe.map { src ->
+                    async { src.streamUrl to probeStreamSource(src) }
+                }.awaitAll()
+            }
+            val updated = probeStates.toMutableMap()
+            results.forEach { (url, st) -> updated[url] = st }
+            probeStates = updated
+        }
+    }
+
+    val displaySources = remember(orderedSources, probeStates, lastWorkingUrl, serverHealthVersion) {
+        orderedSources.sortedBy { src ->
+            val health = getServerHealth(event.id, src.streamUrl)
+            val probe = probeStates[src.streamUrl] ?: LiveProbeState.CHECKING
+            when {
+                src.streamUrl == lastWorkingUrl && health != ServerHealth.FAILED && probe != LiveProbeState.OFFLINE -> 0
+                health != ServerHealth.FAILED && probe == LiveProbeState.ONLINE -> 1
+                health != ServerHealth.FAILED && probe == LiveProbeState.CHECKING -> 2
+                health != ServerHealth.FAILED -> 3
+                else -> 4
+            }
+        }
+    }
+
+    val playableEventChannels = remember(event, displaySources) { event.toPlayableChannels(displaySources) }
+    val rememberedIdx = remember(displaySources, lastWorkingUrl, serverHealthVersion, probeStates) {
         if (lastWorkingUrl == null) -1
-        else orderedSources.indexOfFirst {
-            it.streamUrl == lastWorkingUrl && getServerHealth(event.id, it.streamUrl) != ServerHealth.FAILED
+        else displaySources.indexOfFirst {
+            it.streamUrl == lastWorkingUrl &&
+                getServerHealth(event.id, it.streamUrl) != ServerHealth.FAILED &&
+                probeStates[it.streamUrl] != LiveProbeState.OFFLINE
         }
     }
     var showAllServers by remember(event.id, rememberedIdx) { mutableStateOf(rememberedIdx < 0) }
+    val allProbedOffline = displaySources.isNotEmpty() && displaySources.all { probeStates[it.streamUrl] == LiveProbeState.OFFLINE }
+    val noPublicServers = displaySources.isEmpty()
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -632,7 +749,12 @@ private fun SportServerSelectionDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                if (allFailed) {
+                if (noPublicServers || allFailed || allProbedOffline) {
+                    val notice = when {
+                        noPublicServers -> "No hay señales públicas activas para este partido en este momento (se filtraron enlaces vencidos o bloqueados). Probá las plataformas oficiales o tu lista M3U."
+                        allProbedOffline -> "Ningún servidor público responde en este momento. Probá las plataformas oficiales o reintentá más tarde."
+                        else -> "Ningún servidor disponible en este momento. Probá otro evento o reintentá más tarde."
+                    }
                     Surface(
                         color = VisionColors.Error.copy(alpha = 0.16f),
                         shape = RoundedCornerShape(10.dp),
@@ -640,7 +762,7 @@ private fun SportServerSelectionDialog(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            text = "Ningún servidor disponible en este momento. Probá otro evento o reintentá más tarde.",
+                            text = notice,
                             color = Color.White,
                             fontSize = 12.sp,
                             modifier = Modifier.padding(10.dp)
@@ -649,7 +771,7 @@ private fun SportServerSelectionDialog(
                 }
 
                 if (rememberedIdx >= 0 && playableEventChannels.isNotEmpty()) {
-                    val savedSrc = orderedSources[rememberedIdx]
+                    val savedSrc = displaySources[rememberedIdx]
                     Surface(
                         color = VisionColors.Accent.copy(alpha = 0.14f),
                         shape = RoundedCornerShape(10.dp),
@@ -692,14 +814,20 @@ private fun SportServerSelectionDialog(
                 if (playableEventChannels.isNotEmpty() && showAllServers) {
                     Text("Seleccioná un servidor (Media3):", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     playableEventChannels.forEachIndexed { idx, _ ->
-                        val src = orderedSources[idx]
+                        val src = displaySources[idx]
                         val health = getServerHealth(event.id, src.streamUrl)
-                        val badgeColor = when (health) {
-                            ServerHealth.WORKED -> VisionColors.Accent
-                            ServerHealth.FAILED -> VisionColors.Error
-                            ServerHealth.UNKNOWN -> VisionColors.TextSecondary
+                        val probe = probeStates[src.streamUrl] ?: LiveProbeState.CHECKING
+                        val badgeText = when {
+                            health == ServerHealth.FAILED -> health.label
+                            health == ServerHealth.WORKED -> "${health.label} · ${probe.label}"
+                            else -> probe.label
                         }
-                        val btnColor = if (health == ServerHealth.FAILED) VisionColors.SurfaceElevated else VisionColors.Primary
+                        val badgeColor = when {
+                            health == ServerHealth.FAILED || probe == LiveProbeState.OFFLINE -> VisionColors.Error
+                            health == ServerHealth.WORKED || probe == LiveProbeState.ONLINE -> VisionColors.Accent
+                            else -> VisionColors.Gold
+                        }
+                        val btnColor = if (health == ServerHealth.FAILED || probe == LiveProbeState.OFFLINE) VisionColors.SurfaceElevated else VisionColors.Primary
                         Button(
                             onClick = { onPlayChannel(playableEventChannels, idx) },
                             colors = ButtonDefaults.buttonColors(containerColor = btnColor, contentColor = Color.White),
@@ -720,7 +848,7 @@ private fun SportServerSelectionDialog(
                                     )
                                 }
                                 Text(
-                                    text = health.label,
+                                    text = badgeText,
                                     color = badgeColor,
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Medium

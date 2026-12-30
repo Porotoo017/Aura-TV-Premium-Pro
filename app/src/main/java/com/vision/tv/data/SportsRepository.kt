@@ -63,6 +63,20 @@ class SportsRepository @Inject constructor(
         private const val KEY_LAST_OK_NAME_PREFIX = "last_ok_name_"
         private const val KEY_FAILED_URLS_PREFIX = "failed_urls_"
         private val UNSUPPORTED_SCHEMES = listOf("rtmp://", "rtmps://", "mms://", "mmsh://", "udp://", "rtsp://")
+        // Dominios verificados con cartel ruso de pago/QR vencido (29/12/2026)
+        private val BLOCKED_EXPIRED_HOSTS = listOf(
+            "akciatv.ru",
+            "ottclub.xyz"
+        )
+        // Red privada BDIX (solo accesible desde proveedores internos de Bangladesh; timeout en Argentina)
+        private val BLOCKED_REGION_LOCKED_HOSTS = listOf(
+            "ftpbdlive.com",
+            "103.135.253.32"
+        )
+        // Rutas placeholder rotas que devuelven HTTP 404
+        private val BLOCKED_BROKEN_PATHS = listOf(
+            "/asdfadsf/"
+        )
 
         private val LOGO_REGEX = Regex("""tvg-logo="([^"]*)"""")
         private val GROUP_REGEX = Regex("""group-title="([^"]*)"""")
@@ -98,10 +112,21 @@ class SportsRepository @Inject constructor(
     fun getCustomSportsM3uUrl(): String =
         prefs.getString(KEY_CUSTOM_M3U_URL, "").orEmpty().trim()
 
+    fun isBlockedUnplayableSource(url: String, serverName: String = ""): Boolean {
+        val cleanUrl = url.trim().lowercase(Locale.US)
+        val cleanName = serverName.trim().lowercase(Locale.US)
+        if (BLOCKED_EXPIRED_HOSTS.any { cleanUrl.contains(it) }) return true
+        if (BLOCKED_REGION_LOCKED_HOSTS.any { cleanUrl.contains(it) }) return true
+        if (BLOCKED_BROKEN_PATHS.any { cleanUrl.contains(it) }) return true
+        if (cleanName.contains("(bdix)") || cleanName.contains(" bdix") || cleanUrl.contains(".bdix.")) return true
+        return false
+    }
+
     fun isSupportedStreamUrl(url: String): Boolean {
         val clean = url.trim().lowercase(Locale.US)
         if (clean.isEmpty()) return false
         if (UNSUPPORTED_SCHEMES.any { clean.startsWith(it) }) return false
+        if (isBlockedUnplayableSource(clean)) return false
         return clean.startsWith("http://") || clean.startsWith("https://")
     }
 
@@ -153,7 +178,7 @@ class SportsRepository @Inject constructor(
         val lastOk = getLastWorkingServerUrl(event.id)
         val failed = getFailedServerUrls(event.id)
         return event.sources
-            .filter { isSupportedStreamUrl(it.streamUrl) }
+            .filter { isSupportedStreamUrl(it.streamUrl) && !isBlockedUnplayableSource(it.streamUrl, it.serverName) }
             .sortedWith(
                 compareBy<SportSource> { src ->
                     when {
@@ -166,7 +191,7 @@ class SportsRepository @Inject constructor(
     }
 
     fun areAllServersFailed(event: SportEvent): Boolean {
-        val supported = event.sources.filter { isSupportedStreamUrl(it.streamUrl) }
+        val supported = event.sources.filter { isSupportedStreamUrl(it.streamUrl) && !isBlockedUnplayableSource(it.streamUrl, it.serverName) }
         if (supported.isEmpty()) return false
         val failed = getFailedServerUrls(event.id)
         return supported.all { it.streamUrl in failed }
@@ -292,12 +317,12 @@ class SportsRepository @Inject constructor(
         val status = resolveStatus(dto.metaKeywords, dto.startTimestampMs, nowMs)
         val sources = dto.streamAds.orEmpty()
             .mapNotNull { ad ->
-                val url = ad.url?.trim()?.takeIf { isSupportedStreamUrl(it) }
-                    ?: return@mapNotNull null
                 val title = buildString {
                     append(ad.title?.takeIf { it.isNotBlank() } ?: "Servidor")
                     ad.quality?.takeIf { it.isNotBlank() }?.let { append(" ($it)") }
                 }
+                val url = ad.url?.trim()?.takeIf { isSupportedStreamUrl(it) && !isBlockedUnplayableSource(it, title) }
+                    ?: return@mapNotNull null
                 StreamHeadersRegistry.register(url, ad.referer, ad.userAgent, eventId = id, serverName = title)
                 SportSource(
                     serverName = title,
@@ -393,7 +418,7 @@ class SportsRepository @Inject constructor(
                     val title = pendingTitle.orEmpty().trim()
                     val isStandby = title.contains("standby", ignoreCase = true) ||
                         title.contains("belum ada siaran", ignoreCase = true)
-                    if (title.isNotBlank() && !isStandby) {
+                    if (title.isNotBlank() && !isStandby && !isBlockedUnplayableSource(line, title)) {
                         val parts = title.split(Regex("""\s+(?:vs\.?|VS\.?|-)\s+"""), limit = 2)
                         val home = parts[0].trim()
                         val away = parts.getOrNull(1)?.trim().orEmpty()

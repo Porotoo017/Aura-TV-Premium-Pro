@@ -117,10 +117,22 @@ data class OfficialPlatformOption(
 
 object OfficialSportsPlatforms {
     fun optionsFor(event: SportEvent): List<OfficialPlatformOption> {
-        val list = mutableListOf(
-            OfficialPlatformOption("Disney+ (ESPN)", "https://www.disneyplus.com/", "com.disney.disneyplus"),
-            OfficialPlatformOption("ESPN", "https://www.espn.com.ar/", "com.espn.score_center")
-        )
+        val list = mutableListOf<OfficialPlatformOption>()
+        // Si la fuente informa una señal oficial puntual (ej. Peacock en Premier League), mostrarla primero
+        event.broadcasts.forEach { raw ->
+            val b = raw.trim().lowercase()
+            when {
+                b.contains("peacock") -> list += OfficialPlatformOption("Peacock", "https://www.peacocktv.com/", "com.peacocktv.peacockandroid")
+                b.contains("paramount") -> list += OfficialPlatformOption("Paramount+", "https://www.paramountplus.com/", "com.cbs.ca")
+                b.contains("disney") || b.contains("star+") -> list += OfficialPlatformOption("Disney+ (ESPN)", "https://www.disneyplus.com/", "com.disney.disneyplus")
+                b.contains("espn") -> list += OfficialPlatformOption("ESPN", "https://www.espn.com.ar/", "com.espn.score_center")
+                b.contains("tnt") || b.contains("max") -> list += OfficialPlatformOption("Max (TNT Sports)", "https://www.max.com/", "com.wbd.stream")
+                b.contains("tyc") -> list += OfficialPlatformOption("TyC Sports Play", "https://play.tycsports.com/", "com.tycsports.play")
+                b.contains("dgo") || b.contains("directv") || b.contains("dsports") -> list += OfficialPlatformOption("DGO", "https://www.directvgo.com/", "com.directv.directvgo")
+            }
+        }
+        list += OfficialPlatformOption("Disney+ (ESPN)", "https://www.disneyplus.com/", "com.disney.disneyplus")
+        list += OfficialPlatformOption("ESPN", "https://www.espn.com.ar/", "com.espn.score_center")
         when (event.category) {
             SportCategory.FOOTBALL -> {
                 list += OfficialPlatformOption("TyC Sports Play", "https://play.tycsports.com/", "com.tycsports.play")
