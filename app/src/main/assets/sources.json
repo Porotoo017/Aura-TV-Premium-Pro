@@ -2,7 +2,7 @@
   "source": "https://iptv-org.github.io/api/streams.json",
   "mode": "national_ar_only",
   "vod_source": "tmdb",
-  "updated_at": "2027-01-01T12:21:34Z",
+  "updated_at": "2027-01-01T20:44:25Z",
   "stats": {
     "total": 41,
     "online": 39,
@@ -22,7 +22,7 @@
       "category": "Aire Nacional",
       "quality": "720p",
       "status": "online",
-      "last_check": "2027-01-01T12:21:32Z"
+      "last_check": "2027-01-01T20:44:09Z"
     },
     {
       "id": "ElTrece.ar",
@@ -36,7 +36,7 @@
       "category": "Aire Nacional",
       "quality": "1080p",
       "status": "online",
-      "last_check": "2027-01-01T12:21:32Z"
+      "last_check": "2027-01-01T20:44:09Z"
     },
     {
       "id": "AmericaTV.ar",
@@ -50,21 +50,21 @@
       "category": "Aire Nacional",
       "quality": "720p",
       "status": "online",
-      "last_check": "2027-01-01T12:21:32Z"
+      "last_check": "2027-01-01T20:44:09Z"
     },
     {
       "id": "ElNueve.ar",
       "name": "El Nueve",
       "country": "AR",
       "logoUrl": "https://i.imgur.com/cJHP7bU.png",
-      "url": "https://www.youtube.com/channel/UCUT4NmGqjrVpKf2JyiS_bbA/live",
-      "backup_url": "http://15.204.246.24:8080/elnueveHD/index.m3u8",
+      "url": "http://15.204.246.24:8080/elnueveHD/index.m3u8",
+      "backup_url": null,
       "youtube_url": "https://www.youtube.com/channel/UCUT4NmGqjrVpKf2JyiS_bbA/live",
-      "source_type": "youtube",
+      "source_type": "hls",
       "category": "Aire Nacional",
       "quality": "1080p",
       "status": "online",
-      "last_check": "2027-01-01T12:21:32Z"
+      "last_check": "2027-01-01T20:44:09Z"
     },
     {
       "id": "TVPublica.ar",
@@ -78,7 +78,7 @@
       "category": "Aire Nacional",
       "quality": "HD",
       "status": "online",
-      "last_check": "2027-01-01T12:21:32Z"
+      "last_check": "2027-01-01T20:44:08Z"
     },
     {
       "id": "NETTV.ar",
@@ -92,7 +92,7 @@
       "category": "Aire Nacional",
       "quality": "1080p",
       "status": "online",
-      "last_check": "2027-01-01T12:21:32Z"
+      "last_check": "2027-01-01T20:44:09Z"
     },
     {
       "id": "BravoTV.ar",
@@ -106,7 +106,7 @@
       "category": "Aire Nacional",
       "quality": "HD",
       "status": "offline",
-      "last_check": "2027-01-01T12:21:33Z"
+      "last_check": "2027-01-01T20:44:10Z"
     },
     {
       "id": "TN.ar",
@@ -120,7 +120,7 @@
       "category": "Noticias",
       "quality": "1080p",
       "status": "online",
-      "last_check": "2027-01-01T12:21:33Z"
+      "last_check": "2027-01-01T20:44:09Z"
     },
     {
       "id": "C5N.ar",
@@ -134,7 +134,7 @@
       "category": "Noticias",
       "quality": "HD",
       "status": "online",
-      "last_check": "2027-01-01T12:21:33Z"
+      "last_check": "2027-01-01T20:44:25Z"
     },
     {
       "id": "LNMas.ar",
@@ -148,7 +148,7 @@
       "category": "Noticias",
       "quality": "HD",
       "status": "online",
-      "last_check": "2027-01-01T12:21:32Z"
+      "last_check": "2027-01-01T20:44:08Z"
     },
     {
       "id": "A24.ar",
@@ -162,7 +162,7 @@
       "category": "Noticias",
       "quality": "720p",
       "status": "online",
-      "last_check": "2027-01-01T12:21:32Z"
+      "last_check": "2027-01-01T20:44:09Z"
     },
     {
       "id": "CronicaTV.ar",
@@ -176,7 +176,7 @@
       "category": "Noticias",
       "quality": "HD",
       "status": "online",
-      "last_check": "2027-01-01T12:21:32Z"
+      "last_check": "2027-01-01T20:44:08Z"
     },
     {
       "id": "Canal26.ar",
@@ -190,7 +190,7 @@
       "category": "Noticias",
       "quality": "1080p",
       "status": "online",
-      "last_check": "2027-01-01T12:21:32Z"
+      "last_check": "2027-01-01T20:44:09Z"
     },
     {
       "id": "TelefeNoticias.ar",
@@ -204,7 +204,7 @@
       "category": "Noticias",
       "quality": "HD",
       "status": "online",
-      "last_check": "2027-01-01T12:21:32Z"
+      "last_check": "2027-01-01T20:44:08Z"
     },
     {
       "id": "ElDestape.ar",
@@ -218,7 +218,7 @@
       "category": "Noticias",
       "quality": "HD",
       "status": "online",
-      "last_check": "2027-01-01T12:21:32Z"
+      "last_check": "2027-01-01T20:44:08Z"
     },
     {
       "id": "TyCSports.ar",
@@ -232,7 +232,7 @@
       "category": "Deportes",
       "quality": "1080p",
       "status": "online",
-      "last_check": "2027-01-01T12:21:32Z"
+      "last_check": "2027-01-01T20:44:09Z"
     },
     {
       "id": "ESPNPremium.ar",
@@ -246,7 +246,7 @@
       "category": "Deportes",
       "quality": "HD",
       "status": "online",
-      "last_check": "2027-01-01T12:21:32Z"
+      "last_check": "2027-01-01T20:44:09Z"
     },
     {
       "id": "FoxSports.ar",
@@ -260,7 +260,7 @@
       "category": "Deportes",
       "quality": "HD",
       "status": "online",
-      "last_check": "2027-01-01T12:21:32Z"
+      "last_check": "2027-01-01T20:44:09Z"
     },
     {
       "id": "DeporTV.ar",
@@ -274,7 +274,7 @@
       "category": "Deportes",
       "quality": "HD",
       "status": "online",
-      "last_check": "2027-01-01T12:21:32Z"
+      "last_check": "2027-01-01T20:44:08Z"
     },
     {
       "id": "GarageTV.ar",
@@ -288,7 +288,7 @@
       "category": "Deportes",
       "quality": "HD",
       "status": "online",
-      "last_check": "2027-01-01T12:21:32Z"
+      "last_check": "2027-01-01T20:44:09Z"
     },
     {
       "id": "OLGA.ar",
@@ -302,7 +302,7 @@
       "category": "Streaming AR",
       "quality": "HD",
       "status": "online",
-      "last_check": "2027-01-01T12:21:32Z"
+      "last_check": "2027-01-01T20:44:08Z"
     },
     {
       "id": "LuzuTV.ar",
@@ -316,7 +316,7 @@
       "category": "Streaming AR",
       "quality": "HD",
       "status": "online",
-      "last_check": "2027-01-01T12:21:32Z"
+      "last_check": "2027-01-01T20:44:08Z"
     },
     {
       "id": "UrbanaPlay.ar",
@@ -330,7 +330,7 @@
       "category": "Streaming AR",
       "quality": "HD",
       "status": "online",
-      "last_check": "2027-01-01T12:21:32Z"
+      "last_check": "2027-01-01T20:44:08Z"
     },
     {
       "id": "Vorterix.ar",
@@ -344,7 +344,7 @@
       "category": "Streaming AR",
       "quality": "HD",
       "status": "online",
-      "last_check": "2027-01-01T12:21:32Z"
+      "last_check": "2027-01-01T20:44:08Z"
     },
     {
       "id": "Gelatina.ar",
@@ -358,7 +358,7 @@
       "category": "Streaming AR",
       "quality": "HD",
       "status": "online",
-      "last_check": "2027-01-01T12:21:32Z"
+      "last_check": "2027-01-01T20:44:08Z"
     },
     {
       "id": "Blender.ar",
@@ -372,7 +372,7 @@
       "category": "Streaming AR",
       "quality": "HD",
       "status": "online",
-      "last_check": "2027-01-01T12:21:32Z"
+      "last_check": "2027-01-01T20:44:08Z"
     },
     {
       "id": "La100.ar",
@@ -386,7 +386,7 @@
       "category": "Streaming AR",
       "quality": "1080p",
       "status": "online",
-      "last_check": "2027-01-01T12:21:32Z"
+      "last_check": "2027-01-01T20:44:09Z"
     },
     {
       "id": "RadioMitre.ar",
@@ -400,7 +400,7 @@
       "category": "Streaming AR",
       "quality": "HD",
       "status": "online",
-      "last_check": "2027-01-01T12:21:32Z"
+      "last_check": "2027-01-01T20:44:08Z"
     },
     {
       "id": "CineAr.ar",
@@ -414,7 +414,7 @@
       "category": "Cine y Series",
       "quality": "HD",
       "status": "online",
-      "last_check": "2027-01-01T12:21:33Z"
+      "last_check": "2027-01-01T20:44:25Z"
     },
     {
       "id": "Volver.ar",
@@ -428,7 +428,7 @@
       "category": "Cine y Series",
       "quality": "HD",
       "status": "offline",
-      "last_check": "2027-01-01T12:21:34Z"
+      "last_check": "2027-01-01T20:44:25Z"
     },
     {
       "id": "Space.ar",
@@ -442,7 +442,7 @@
       "category": "Cine y Series",
       "quality": "720p",
       "status": "online",
-      "last_check": "2027-01-01T12:21:32Z"
+      "last_check": "2027-01-01T20:44:09Z"
     },
     {
       "id": "SonyChannel.ar",
@@ -456,7 +456,7 @@
       "category": "Cine y Series",
       "quality": "1080p",
       "status": "online",
-      "last_check": "2027-01-01T12:21:32Z"
+      "last_check": "2027-01-01T20:44:09Z"
     },
     {
       "id": "EuropaEuropa.ar",
@@ -470,7 +470,7 @@
       "category": "Cine y Series",
       "quality": "1080p",
       "status": "online",
-      "last_check": "2027-01-01T12:21:33Z"
+      "last_check": "2027-01-01T20:44:09Z"
     },
     {
       "id": "FilmArts.ar",
@@ -484,7 +484,7 @@
       "category": "Cine y Series",
       "quality": "720p",
       "status": "online",
-      "last_check": "2027-01-01T12:21:34Z"
+      "last_check": "2027-01-01T20:44:09Z"
     },
     {
       "id": "ElGourmet.ar",
@@ -498,7 +498,7 @@
       "category": "Cultura",
       "quality": "1080p",
       "status": "online",
-      "last_check": "2027-01-01T12:21:33Z"
+      "last_check": "2027-01-01T20:44:09Z"
     },
     {
       "id": "Encuentro.ar",
@@ -512,7 +512,7 @@
       "category": "Cultura",
       "quality": "HD",
       "status": "online",
-      "last_check": "2027-01-01T12:21:32Z"
+      "last_check": "2027-01-01T20:44:09Z"
     },
     {
       "id": "Pakapaka.ar",
@@ -526,7 +526,7 @@
       "category": "Infantil",
       "quality": "HD",
       "status": "online",
-      "last_check": "2027-01-01T12:21:32Z"
+      "last_check": "2027-01-01T20:44:09Z"
     },
     {
       "id": "DisneyJr.ar",
@@ -540,7 +540,7 @@
       "category": "Infantil",
       "quality": "1080p",
       "status": "online",
-      "last_check": "2027-01-01T12:21:32Z"
+      "last_check": "2027-01-01T20:44:09Z"
     },
     {
       "id": "DisneyChannel.ar",
@@ -554,7 +554,7 @@
       "category": "Infantil",
       "quality": "1080p",
       "status": "online",
-      "last_check": "2027-01-01T12:21:33Z"
+      "last_check": "2027-01-01T20:44:09Z"
     },
     {
       "id": "PlimPlim.ar",
@@ -568,7 +568,7 @@
       "category": "Infantil",
       "quality": "1080p",
       "status": "online",
-      "last_check": "2027-01-01T12:21:32Z"
+      "last_check": "2027-01-01T20:44:09Z"
     },
     {
       "id": "Telemax.ar",
@@ -582,7 +582,7 @@
       "category": "Aire Nacional",
       "quality": "1080p",
       "status": "online",
-      "last_check": "2027-01-01T12:21:33Z"
+      "last_check": "2027-01-01T20:44:10Z"
     }
   ]
 }
